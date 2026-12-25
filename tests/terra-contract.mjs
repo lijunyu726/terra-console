@@ -152,13 +152,13 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.style === 'deep', { timeout: 3000 });
   check('按 1 切换回深空主题', (await page.evaluate(() => document.documentElement.dataset.style)) === 'deep');
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(320);
+  await page.locator('#ctrl-pop').waitFor({ state: 'hidden', timeout: 3000 });
   check('按 Esc 关闭控制中心', !(await page.locator('#ctrl-pop').isVisible()));
 
   await page.keyboard.press('.');
   await page.waitForTimeout(320);
   await page.mouse.click(20, 20);
-  await page.waitForTimeout(320);
+  await page.locator('#ctrl-pop').waitFor({ state: 'hidden', timeout: 3000 });
   check('点击控制中心空白处返回地球', !(await page.locator('#ctrl-pop').isVisible()));
 
   // 隐私模式即时脱敏

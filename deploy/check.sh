@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 bash -n deploy/install.sh
 bash -n deploy/check.sh
+bash -n deploy/doctor.sh
 
 while IFS= read -r module; do
   node --check "$module"
@@ -36,5 +37,6 @@ if missing:
 PY
 
 node tests/terra-alias.mjs
+node tests/terra-nodes.mjs
 node tests/terra-studio.mjs --logic
 python3 -m unittest discover -s tests -q
