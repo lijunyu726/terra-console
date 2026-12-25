@@ -2,7 +2,9 @@
 
 # Terra Console
 
-自托管 Linux 服务器监控与三维数字地球面板模板
+**把你的 Nginx 访问日志，变成一颗实时运转的地球。**
+
+简体中文 · [English](README.en.md) · [观看演示](docs/media/terra-demo.mp4) · [安装诊断](#安装诊断)
 
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B%20stdlib-1f2937?style=flat-square&logo=python&logoColor=white)](#系统架构)
 [![WebGL2](https://img.shields.io/badge/Frontend-WebGL2-0f172a?style=flat-square)](#界面预览)
@@ -20,7 +22,7 @@
 
 <br />
 
-Terra Console 是一个直接部署在自有 Linux（Nginx + systemd）服务器上的监控面板模板。它每 30 秒扫描本机 Nginx 配置、监听端口、systemd 服务和 Docker 容器，同时跟读访问日志，在浏览器里画出全球访问弧线、主机实时资源曲线和 24 小时历史回放。
+Terra Console 是一个直接部署在自有 Linux（Nginx + systemd）服务器上的自托管监控面板。它每 30 秒扫描本机 Nginx 配置、监听端口、systemd 服务和 Docker 容器，同时跟读访问日志，在浏览器里画出全球访问弧线、主机实时资源曲线和 24 小时历史回放。
 
 仓库不包含模拟数据生成器，所有图表和状态都来自你的真实服务器。下方预览图和演示视频使用本地合成测试流录制，不含真实线上主机数据。
 
@@ -85,7 +87,7 @@ Terra Console 是一个直接部署在自有 Linux（Nginx + systemd）服务器
 如果你在用 Claude Code、Codex、Antigravity、Cursor 或 Gemini CLI 这类带 SSH / 终端能力的编程 Agent，复制下面这段提示词，把开头的服务器地址、域名和城市改成你自己的，直接发给它就能完成部署：
 
 ```text
-请帮我将开源项目 https://github.com/lijunyu726/terra-console 部署到我的 Linux 服务器上，作为我自己的服务器监控面板。
+请帮我将项目 https://github.com/lijunyu726/terra-console 部署到我的 Linux 服务器上，作为我自己的服务器监控面板。
 
 【我的环境参数（请按实际替换）】
 - 目标服务器 SSH：ssh root@<你的服务器IP或别名>
@@ -99,8 +101,8 @@ Terra Console 是一个直接部署在自有 Linux（Nginx + systemd）服务器
 3. 执行安装脚本 `sudo TERRA_LOG_USER=<实际nginx用户> bash deploy/install.sh`（若 8741 端口被占用，先告诉我并协调空闲端口）。
 4. 编辑 `/etc/terra-console/env`，填好实际的 `TERRA_VHOST_DIR`、`TERRA_LOG_DIR`、`TERRA_TZ_OFFSET`、`TERRA_HOST_IP`、`TERRA_HOST_REGION`，重启 `terra-console` 与 `terra-console-traffic`，并立即触发一次 `terra-console-collect` 确认 `/var/lib/terra-console/state.json` 正常生成。
 5. 参考 `server/nginx-terra.conf.example` 为我的域名新增独立 Nginx HTTPS 站点配置（不要修改其他已有站点），申请或绑定 TLS 证书；修改前先备份，`nginx -t` 通过后再 `reload`。
-6. （可选）询问我是否需要下载免费的 DB-IP Lite GeoIP 数据库（dbip-city-lite / dbip-asn-lite `.mmdb`）放到 `/opt/terra-console/geoip/` 以点亮三维地球访客弧线。
-7. 【安全红线】不要把明文密码写进脚本或配置文件。部署完成后，请给出交互式设密命令 `sudo python3 /opt/terra-console/set_password.py user`（示例账号密码可用 `user` / `password`，正式使用建议换强口令），让我自己在终端输入口令。
+6. （可选）询问我是否需要下载免费的 DB-IP Lite GeoIP 数据库，解压并重命名为 dbip-city.mmdb 和 dbip-asn.mmdb，放到 `/opt/terra-console/geoip/` 后重启 terra-console-traffic。
+7. 【安全红线】不要把明文密码写进脚本或配置文件。部署完成后，请给出交互式设密命令 `sudo python3 /opt/terra-console/set_password.py user`，让我自己在终端输入口令。
 8. 最后分层验证并汇报结果：三个 systemd 服务状态、`/var/lib/terra-console/state.json` 是否生成、`https://<我的域名>/` 是否返回 200、`https://<我的域名>/api/state` 未登录是否返回 401，以及一键停用/回退命令。
 ```
 
@@ -191,7 +193,7 @@ sudo TERRA_LOG_USER=nginx bash deploy/install.sh
 
 ### 3. 配置路径、口令与 HTTPS
 
-1. 编辑 `/etc/terra-console/env`，核对 `TERRA_VHOST_DIR`、`TERRA_LOG_DIR` 与 `TERRA_TZ_OFFSET`（与 `PLACE.tzOff` 一致），重启生效：
+1. 编辑 `/etc/terra-console/env`，核对 `TERRA_VHOST_DIR`、`TERRA_LOG_DIR` 与 `TERRA_TZ_OFFSET`（单位是小时，例如前端 `tzOff: 8 * 3600` 对应后端 `8`），重启生效：
    ```bash
    sudo systemctl restart terra-console terra-console-traffic
    sudo systemctl start terra-console-collect
@@ -204,13 +206,19 @@ sudo TERRA_LOG_USER=nginx bash deploy/install.sh
    ```bash
    sudo nginx -t && sudo systemctl reload nginx
    ```
-4. **（可选）开启地球访客弧线**：从 [DB-IP Lite](https://db-ip.com/db/lite.php) 下载免费的 `dbip-city-lite-*.mmdb` 和 `dbip-asn-lite-*.mmdb` 放到 `/opt/terra-console/geoip/`，然后执行 `sudo systemctl restart terra-console-traffic`。不放 GeoIP 库时其余监控照常运行。
+4. **（可选）开启地球访客弧线**：从 [DB-IP Lite](https://db-ip.com/db/lite.php) 下载免费的 `dbip-city-lite-*.mmdb` 和 `dbip-asn-lite-*.mmdb`，解压后分别命名为 `dbip-city.mmdb` 和 `dbip-asn.mmdb`，放到 `/opt/terra-console/geoip/`，然后执行 `sudo systemctl restart terra-console-traffic`。不放 GeoIP 库时其余监控照常运行。
 
 ### 4. 自定义站点展示（可选）
 
 编辑 `/opt/terra-console/overrides.json`（格式见 [server/overrides.example.json](server/overrides.example.json)），可调整站表顺序、展示名称、隐藏内部站点、补充依赖服务、声明云防火墙放行端口及服务别名。
 
 ---
+
+## 安装诊断
+
+在服务器的仓库目录执行 `sudo bash deploy/doctor.sh`。脚本只读检查面板、采集定时器、访问流水服务及两个地理库。退出码 0 表示检查通过，1 表示服务异常或无法确认，2 表示仅地理库有警告。若修改了库目录，请显式传入 `sudo TERRA_GEO_DIR=/实际路径 bash deploy/doctor.sh`。
+
+**看不到访问弧线？** 先检查访问流水服务是否运行，再确认有新请求写入配置的 Nginx 日志。城市库提供位置，ASN 库提供网络组织信息，两者独立可选。缺库时仍可统计访问。补齐文件并重启流水服务后，用新请求验证，已写入的历史记录不会自动补全位置。脚本按执行用户权限检查文件，仍需确认日志服务用户可以读取。
 
 ## 安全机制
 
