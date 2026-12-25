@@ -1,0 +1,11 @@
+# Terra 指标与站点发现采集器（collect.py）：由 terra-console-collect.timer 每 30 秒触发
+[Unit]
+Description=Terra Console Metrics & Site Collector
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/terra-console/env
+ExecStart=/usr/bin/python3 -I -B /opt/terra-console/collect.py
+Nice=10
+TimeoutStartSec=25

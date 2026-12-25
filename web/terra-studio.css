@@ -1,0 +1,61 @@
+/* 观赏与画面（terra-studio.js）：沉浸淡出、克制独立时钟、异常提示（深空 / 水墨双主题） */
+
+/* 沉浸：地球以外的都淡去 */
+html:is(.ts-rest,.ts-back) body>:not(#gl,#hud,.ts-veil,.ts-toast,dialog){transition:opacity .45s ease!important}
+html.ts-rest body>:not(#gl,#hud,.ts-veil,.ts-toast,dialog){opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity 1.2s ease,visibility 0s 1.2s!important}
+
+.ts-veil{position:fixed;inset:0;z-index:80;cursor:none;touch-action:none;user-select:none;-webkit-user-select:none;color:var(--ink);animation:ts-in 1.6s ease both}
+.ts-veil[hidden]{display:none}
+.ts-veil.off{opacity:0;animation:none;transition:opacity .3s}
+
+/* 底部正中独立时间数字：克制、干净的 Apple 风格 */
+.ts-cap{
+  position:absolute;
+  left:50%;
+  bottom:calc(36px + env(safe-area-inset-bottom));
+  translate:-50% 0;
+  pointer-events:none;
+}
+.ts-cap[hidden]{display:none}
+.ts-cap time{
+  display:block;
+  margin:0;
+  white-space:nowrap;
+  font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif;
+  font-weight:300;
+  font-size:clamp(30px,4.2vh,42px);
+  line-height:1;
+  letter-spacing:.04em;
+  font-variant-numeric:tabular-nums;
+  color:rgba(242,244,248,.86);
+  text-shadow:0 1px 10px rgba(6,8,14,.42),0 0 22px rgba(6,8,14,.28);
+  transition:transform .8s ease;
+}
+html[data-style=ink] .ts-cap time{
+  color:var(--ink);
+  opacity:.84;
+  text-shadow:0 0 12px rgba(244,239,229,.88),0 0 24px rgba(244,239,229,.62);
+}
+
+.ts-hint{position:absolute;left:20px;right:20px;top:calc(28px + env(safe-area-inset-top));margin:0;text-align:center;font:13px/1.6 var(--sans);text-shadow:0 0 8px var(--bg),0 0 16px var(--bg);opacity:0;transition:opacity .6s}
+.ts-hint.on{opacity:.9}
+@keyframes ts-in{from{opacity:0}}
+
+/* 回来提示条 */
+.ts-toast{position:fixed;z-index:81;left:50%;top:calc(64px + env(safe-area-inset-top));translate:-50% 0;box-sizing:border-box;width:max-content;max-width:min(560px,calc(100vw - 28px));display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 18px;padding:10px 18px;background:rgba(12,14,19,.94);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.12);border-radius:10px;box-shadow:0 16px 36px rgba(0,0,0,.55);color:var(--ink);font:13.5px/1.6 var(--sans);animation:ts-in .4s ease both}
+html[data-style=ink] .ts-toast{background:rgba(244,239,229,.97);border-color:rgba(34,28,22,.18);border-radius:4px;box-shadow:0 12px 28px rgba(30,24,18,.14)}
+.ts-toast p{margin:0;overflow-wrap:anywhere}
+.ts-toast.ask{border-color:var(--bad)}
+.ts-toast.ask p{color:var(--bad)}
+.ts-toast button{min-height:32px;padding:0 8px;background:none;border:1px solid var(--line);border-radius:6px;font:inherit;color:inherit;cursor:pointer}
+.ts-toast button:focus-visible{outline:1px solid var(--ink);outline-offset:2px}
+
+@media (max-width:760px){
+  .ts-cap{bottom:calc(32px + env(safe-area-inset-bottom))}
+  .ts-toast{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));width:calc(100vw - 28px)}
+}
+@media (prefers-reduced-motion:reduce){
+  html:is(.ts-rest,.ts-back) body>*{transition:none!important}
+  .ts-veil,.ts-toast{animation:none}
+  .ts-hint,.ts-cap time{transition:none!important}
+}

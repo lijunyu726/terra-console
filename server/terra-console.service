@@ -1,0 +1,49 @@
+# Terra 面板后端（app.py）：仅监听 127.0.0.1:8741，前置 Nginx 反向代理
+[Unit]
+Description=Terra Console Web API
+After=network.target
+
+[Service]
+Type=simple
+User=terra-console
+Group=terra-console
+EnvironmentFile=-/etc/terra-console/env
+ExecStart=/usr/bin/python3 -I -B /opt/terra-console/app.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=64
+CPUQuota=50%
+
+ProtectSystem=strict
+ReadOnlyPaths=/opt/terra-console -/etc/terra-console -/var/lib/terra-console
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

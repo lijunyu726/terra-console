@@ -1,0 +1,362 @@
+/* Terra 暗房字幕无框纯文字控制层（方案 4 · Leica OSD / 电影字幕风格，深空 & 水墨双主题） */
+
+.mast .ttl { align-items: center; gap: 12px; }
+#terra { font: inherit; letter-spacing: inherit; pointer-events: auto; }
+#terra b { letter-spacing: .42em; }
+
+.ctrl-btn {
+  position: relative; display: inline-grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 7px;
+  color: var(--dim); border: 1px solid transparent;
+  pointer-events: auto;
+  transition: color .18s, border-color .18s, background-color .18s;
+}
+.ctrl-btn:hover, .ctrl-btn[aria-expanded="true"] {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .07);
+}
+html[data-style=ink] .ctrl-btn { border-radius: 3px; }
+html[data-style=ink] .ctrl-btn:hover,
+html[data-style=ink] .ctrl-btn[aria-expanded="true"] {
+  border-color: rgba(28, 24, 20, .2);
+  background: rgba(28, 24, 20, .06);
+}
+.ctrl-btn:focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
+.ctrl-btn svg { width: 14px; height: 14px; }
+.ctrl-btn .eco-dot {
+  position: absolute; right: 4px; top: 4px; width: 4px; height: 4px; border-radius: 50%;
+  background: var(--warm); opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+body.economy .ctrl-btn .eco-dot { opacity: 1; }
+
+/* ── 全屏暗房微暗护幕：完全无框、无卡片、无盒子 ── */
+.ctrl-pop {
+  --osd-scrim: rgba(4, 6, 10, .46);
+  --osd-fg: rgba(238, 242, 248, .94);
+  --osd-muted: rgba(176, 184, 198, .58);
+  --osd-dim: rgba(176, 184, 198, .38);
+  --osd-hover: rgba(255, 255, 255, .98);
+  --osd-accent: #d9a76a;
+  --osd-shadow: 0 1px 14px rgba(0, 0, 0, .55);
+
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
+  background: var(--osd-scrim);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  color: var(--osd-fg);
+  user-select: none;
+  overflow-y: auto;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity .28s cubic-bezier(.22, 1, .36, 1), visibility .28s ease;
+}
+
+html[data-style=ink] .ctrl-pop {
+  --osd-scrim: rgba(238, 233, 222, .76);
+  --osd-fg: rgba(26, 24, 21, .92);
+  --osd-muted: rgba(68, 62, 54, .56);
+  --osd-dim: rgba(68, 62, 54, .36);
+  --osd-hover: rgba(16, 14, 12, .98);
+  --osd-accent: var(--seal, #a83c2c);
+  --osd-shadow: 0 1px 12px rgba(242, 238, 230, .72);
+}
+
+.ctrl-pop[hidden] {
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+html.ts-rest .ctrl-pop {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ── 正中纯文字 OSD 容器 ── */
+.osd-panel {
+  width: min(560px, 100%);
+  text-align: center;
+  text-shadow: var(--osd-shadow);
+  transform: translateY(0);
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+}
+.ctrl-pop[hidden] .osd-panel {
+  transform: translateY(6px);
+}
+
+.osd-eyebrow {
+  margin-bottom: 30px;
+  font: 400 11.5px/1.4 var(--mono);
+  letter-spacing: .06em;
+  color: var(--osd-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.osd-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+}
+
+.osd-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 24px;
+}
+
+.osd-key {
+  width: 76px;
+  flex-shrink: 0;
+  text-align: right;
+  font: 400 12px/1.5 var(--sans);
+  letter-spacing: .1em;
+  color: var(--osd-muted);
+}
+
+.osd-vals {
+  width: 316px;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+
+/* ── 纯文字选项：无框、无底色，选中态仅一条极细短下划线高亮 ── */
+.osd-opt,
+.ctrl-pop .styles button {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0 0 6px 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--osd-muted);
+  font: 400 13.5px/1.4 var(--sans);
+  letter-spacing: .06em;
+  cursor: pointer;
+  transition: color .2s ease;
+}
+
+.osd-opt:hover,
+.ctrl-pop .styles button:hover {
+  color: var(--osd-hover);
+}
+
+.osd-opt:focus-visible,
+.ctrl-pop .styles button:focus-visible,
+.osd-act:focus-visible {
+  outline: 1px solid var(--osd-accent);
+  outline-offset: 4px;
+}
+
+.osd-opt.active,
+.osd-opt[aria-pressed="true"],
+.ctrl-pop .styles button.on {
+  color: var(--osd-fg);
+  font-weight: 500;
+  background: none;
+}
+
+.osd-opt::after,
+.ctrl-pop .styles button::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 18px;
+  height: 1.5px;
+  background: var(--osd-accent);
+  transform: translateX(-50%) scaleX(0);
+  opacity: 0;
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+}
+
+.osd-opt.active::after,
+.osd-opt[aria-pressed="true"]::after,
+.ctrl-pop .styles button.on::after {
+  transform: translateX(-50%) scaleX(1);
+  opacity: 1;
+}
+
+/* 极轻键位提示（无方框、无灰底） */
+.osd-opt kbd,
+.osd-act kbd,
+.ctrl-pop .styles kbd {
+  position: static;
+  display: inline;
+  margin-left: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 400 10px/1 var(--mono);
+  letter-spacing: 0;
+  color: var(--osd-dim);
+  opacity: .75;
+}
+
+/* ── 重塑 #styles（覆盖 globe.css 全局与移动端样式） ── */
+.ctrl-pop .styles {
+  position: static;
+  left: auto;
+  right: auto;
+  top: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  pointer-events: auto;
+}
+.ctrl-pop .styles .grp {
+  display: contents;
+}
+.ctrl-pop .styles .grp + .grp {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ctrl-pop .styles i {
+  display: none;
+}
+.ctrl-pop .styles span {
+  display: inline;
+}
+
+/* ── 底部一行极轻主操作 ── */
+.osd-actions {
+  margin-top: 34px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px 32px;
+}
+
+.osd-act {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: 400 12.5px/1.4 var(--sans);
+  letter-spacing: .12em;
+  color: var(--osd-muted);
+  cursor: pointer;
+  transition: color .2s ease, opacity .2s ease;
+}
+.osd-act:hover {
+  color: var(--osd-hover);
+}
+.osd-act.pri {
+  color: var(--osd-accent);
+  font-weight: 500;
+}
+.osd-act.pri:hover {
+  opacity: .84;
+  color: var(--osd-accent);
+}
+.osd-act.pri kbd {
+  color: color-mix(in srgb, var(--osd-accent) 76%, transparent);
+}
+.osd-act.out {
+  color: color-mix(in srgb, var(--bad) 72%, var(--osd-muted));
+}
+.osd-act.out:hover {
+  color: var(--bad);
+}
+.osd-act:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.osd-act[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ctrl-pop,
+  .osd-panel,
+  .osd-opt,
+  .osd-opt::after,
+  .ctrl-pop .styles button,
+  .ctrl-pop .styles button::after {
+    transition: none;
+  }
+}
+
+/* ── 移动端（≤760px）：纵向优雅折行、不溢出、易点触 ── */
+@media (max-width: 760px) {
+  .ctrl-pop {
+    align-items: flex-start;
+    padding: max(44px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  }
+  .osd-panel {
+    width: 100%;
+    text-align: left;
+  }
+  .osd-eyebrow {
+    margin-bottom: 24px;
+    font-size: 11px;
+    letter-spacing: .05em;
+  }
+  .osd-rows {
+    gap: 18px;
+  }
+  .osd-line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .osd-key {
+    width: auto;
+    text-align: left;
+    font-size: 11px;
+    letter-spacing: .12em;
+  }
+  .osd-vals,
+  .ctrl-pop .styles {
+    width: 100%;
+    gap: 8px 18px;
+  }
+  .osd-opt,
+  .ctrl-pop .styles button {
+    padding: 4px 0 7px 0;
+    font-size: 14px;
+  }
+  .ctrl-pop .styles span {
+    display: inline;
+  }
+  .ctrl-pop .styles kbd {
+    display: inline;
+  }
+  .osd-actions {
+    margin-top: 28px;
+    justify-content: flex-start;
+    gap: 12px 24px;
+  }
+  .osd-act {
+    padding: 6px 0;
+    font-size: 13px;
+  }
+}

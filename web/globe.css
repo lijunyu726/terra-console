@@ -1,0 +1,387 @@
+/* 面板样式。这里是深空的样子；水墨只改变量和少数几处（styles.js 的 cssText，选择器挂在 html[data-style=…] 下） */
+:root{
+  --bg:#0a0a09;
+  --surface:#141413;
+  --ink:#ecebe7;
+  --dim:#a5a29b;
+  --faint:#85827b;
+  --line:rgba(255,255,250,.07);
+  --accent:#ecebe7;
+  --human:#e8cf9f;
+  --machine:#a3a6ad;
+  --warm:var(--human);
+  --cold:var(--machine);
+  --bad:#ef6a5a;
+  --sans:"PingFang SC",-apple-system,"Helvetica Neue",sans-serif;
+  --head:var(--sans);
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --ink2:rgba(236,235,231,.78);         /* 机器榜的名字 */
+  --ink3:rgba(236,235,231,.66);         /* 流水里机器的名字 */
+  --hi:#ffffff;                         /* 刚有人来的那一行 */
+  --cold-h:rgba(163,166,173,.68);
+  --cold-b:rgba(163,166,173,.88);
+  --bad-b:rgba(239,106,90,.88);
+  --tag:rgba(163,166,173,.72);
+  --tag-line:rgba(163,166,173,.24);
+  --shade:8,7,6;                        /* 推近时侧栏下面垫的那层底色 */
+  --scrim:rgba(0,0,0,.56);
+  --glass:blur(20px) saturate(70%) brightness(.9);
+  --cap-line:rgba(232,207,159,.45);
+  --cap-ink:#ecebe7;
+  --cap-shadow:0 1px 12px rgba(0,0,0,.9);
+  --cap-w:300;
+  --card-bg:rgba(16,16,15,.82);
+  --card-line:rgba(255,255,250,.12);
+  --card-r:8px;
+  --card-shadow:none;
+  --ok:#5fc08e;
+  --slow:#e3a046;
+  --meter-bg:rgba(255,255,250,.10);
+  --meter:rgba(95,192,142,.65);
+  --btn-line:rgba(255,255,250,.16);
+  --btn-hi:rgba(255,255,250,.42);
+  --btn-bg:rgba(255,255,250,.05);
+  --spd-on:rgba(255,255,250,.08);
+  /* 统一双主题几何、材质与排印外壳 Token（深空：暗场光学仪表，严格 0px 直角） */
+  --ui-r:0px;
+  --ui-r-s:0px;
+  --ui-r-win:0px;
+  --ui-surface:rgba(10,10,9,.93);
+  --ui-band:color-mix(in srgb,var(--ink) 3.8%,transparent);
+  --ui-band-hi:color-mix(in srgb,var(--ink) 6.5%,transparent);
+  --ui-edge:color-mix(in srgb,var(--ink) 12%,transparent);
+  --ui-edge-hi:color-mix(in srgb,var(--ink) 24%,transparent);
+  --ui-field-bg:color-mix(in srgb,var(--ink) 3.5%,transparent);
+  --ui-field-line:color-mix(in srgb,var(--ink) 24%,transparent);
+  --ui-chip:color-mix(in srgb,var(--ink) 12%,transparent);
+  --ui-shadow:none;
+  --ui-halo:0 0 2px var(--bg),0 0 8px var(--bg),0 0 16px var(--bg);
+  --ui-scrim-top:linear-gradient(to bottom,color-mix(in srgb,var(--bg) 82%,transparent) 0%,color-mix(in srgb,var(--bg) 72%,transparent) 44%,transparent 100%);
+  --ui-accent-bar:var(--warm);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:12px/1.5 var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+canvas#gl,canvas#hud{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+canvas#gl{touch-action:none;cursor:grab;z-index:0}
+canvas#gl.drag{cursor:grabbing}
+canvas#hud{pointer-events:none;z-index:1}
+.mast,.side,.deck,.note,.cap,.card,.colo{z-index:3}
+/* 地图素材还没下完时的一行字：快的话（有缓存）根本不出现，0.6 秒后才淡出来 */
+.boot{position:fixed;inset:50% 0 auto;transform:translateY(-50%);margin:0;text-align:center;font-size:11px;letter-spacing:.3em;color:var(--dim);z-index:4;pointer-events:none;opacity:0;animation:boot-in .8s ease .6s forwards}
+@keyframes boot-in{to{opacity:1}}
+.mast,.side,.deck,.note,.colo{transition:opacity .9s ease}
+.mast>*{transition:opacity .4s ease}
+.intro .mast,.intro .side,.intro .deck,.intro .note,.intro .colo{opacity:0}
+/* 换风格：文字层先淡出，新风格从上海漾过大半屏后换好样式再淡入；切换器本身不动 */
+body.swap .mast>:not(.styles),body.swap .side,body.swap .deck,body.swap .colo,body.swap .cap{opacity:0!important;transition-duration:.28s}
+/* 推近时垫在文字下面的底色：只在手机上用（底部列表下一块、刊头下一层）；桌面上地球不推近到两栏底下，不垫（垫黑底用户嫌丑） */
+body::before,body::after{content:"";position:fixed;z-index:2;pointer-events:none;opacity:0;transition:opacity .9s;display:none}
+body.zoomed::before,body.zoomed::after{opacity:1}
+ol{list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+/* 左上：刊头 + 回放时刻 + 切换器 */
+.mast{position:fixed;left:36px;top:30px;pointer-events:none;user-select:none}
+.ttl{display:flex;align-items:baseline;gap:14px}
+.ttl b{font:600 15px var(--head);letter-spacing:.42em}
+.ttl span{color:var(--dim);font-size:11px;letter-spacing:.18em}
+.ttl .out{padding:2px 0 2px 14px;border:0;border-left:1px solid var(--line);background:none;color:var(--dim);font:11px var(--sans);letter-spacing:.18em;cursor:pointer;pointer-events:auto}
+.ttl .out:hover,.ttl .out:focus-visible{color:var(--ink)}
+.ttl .out:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.ttl .out:disabled{color:var(--faint);cursor:default}
+/* 标题下面一行：服务器的公网 IP（隐私模式只留前两段）· 地域 · 开机多久 */
+.hostip{display:flex;align-items:baseline;gap:12px;margin-top:7px;pointer-events:auto;user-select:text}
+.hostip:empty{display:none}
+.hostip b{font:400 16px var(--mono);letter-spacing:.03em;color:var(--ink);font-variant-numeric:tabular-nums}
+.hostip b .mx{color:var(--dim)}
+.hostip span{font-size:10.5px;letter-spacing:.1em;color:var(--dim)}
+.clock{margin-top:16px;font:300 30px/1.1 var(--mono);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.clock small{font:400 12px var(--sans);color:var(--dim);letter-spacing:.12em;margin-left:10px}
+.tally{margin-top:18px;font-size:11px;color:var(--faint);letter-spacing:.08em}
+.tally span+span::before{content:"·";margin-right:18px;color:var(--faint)}
+.tally b{font:400 13px var(--mono);margin-right:5px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.tally .h b{color:var(--warm)}
+.tally .m b{color:var(--cold-b)}
+.tally .x b{color:var(--bad-b)}
+.tally p{display:flex;gap:18px}
+.tally p+p{margin-top:6px}   /* 第二行：网站拦下、SSH 拦下 */
+/* 桌面：今天的四个数是“人”这一侧的事，摆在右栏最上面一排（数字在上、说的是什么在下）；站表从它下面开始 */
+@media (min-width:761px){
+  .tally{position:fixed;right:32px;top:28px;width:300px;margin:0;display:flex;gap:0;justify-content:space-between}
+  .tally p{display:contents}
+  .tally span{display:flex;flex-direction:column;gap:6px;font-size:10px;letter-spacing:.1em;color:var(--dim);white-space:nowrap}
+  .tally span:last-child{text-align:right}
+  .tally span+span::before{content:none}
+  .tally b{font:300 21px/1 var(--mono);margin:0}
+  aside.side{top:92px;gap:20px}
+}
+.legend{margin-top:12px;font-size:10.5px;color:var(--dim);letter-spacing:.08em}
+.legend:empty{display:none}
+.legend span{display:flex;align-items:center;gap:8px;margin-top:4px}
+.legend i{display:block;width:72px;height:4px;border-radius:1px}
+
+/* 切换器：夜 / 昼 两组，每项一个小色样 + 名字；鼠标移上去露出键位 */
+/* 画法切换：顶部正中排一行（地球上方、两栏之间；刊头底下要留给服务器那一栏） */
+.styles{position:fixed;left:360px;right:356px;top:24px;display:flex;justify-content:center;gap:18px;pointer-events:auto}
+.styles .grp{display:flex;align-items:center;gap:1px}
+.styles button{position:relative;display:flex;align-items:center;gap:6px;padding:3px 9px 3px 4px;border-radius:999px;color:var(--faint);font-size:11px;letter-spacing:.1em;transition:color .25s,background-color .25s}
+.styles button:hover{color:var(--dim)}
+.styles button.on{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.styles button:focus-visible{outline:1px solid var(--dim);outline-offset:1px}
+.styles i{flex:none;width:12px;height:12px;border-radius:50%;background:conic-gradient(from 210deg,var(--b) 0 33%,var(--c) 0 50%,var(--a) 0);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent);transition:box-shadow .25s}
+.styles button.on i{box-shadow:0 0 0 1px var(--ink),0 0 0 3px color-mix(in srgb,var(--ink) 10%,transparent)}
+.styles kbd{position:absolute;right:3px;top:-6px;font:9px var(--mono);color:var(--faint);opacity:0;transition:opacity .25s}
+.styles:hover kbd{opacity:.8}
+
+/* 右侧：人 / 机器两张榜 + 此刻 */
+.side{position:fixed;right:32px;top:30px;bottom:112px;width:300px;display:flex;flex-direction:column;gap:26px;pointer-events:none;user-select:none}
+.side h3{font:500 11px var(--head);letter-spacing:.24em;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:6px;display:flex;justify-content:space-between}
+.side h3.cold{margin-top:18px;color:var(--cold-h)}
+.side h3 span{font-size:10px;letter-spacing:.14em;color:var(--faint)}
+.from li{display:grid;grid-template-columns:1fr auto;align-items:baseline;padding:3px 0 4px;position:relative}
+.from li .n{font-size:12.5px}
+.from li .r{color:var(--faint);font-size:10.5px;margin-left:7px}
+.from li .c{font:12px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.from li i{position:absolute;left:0;bottom:1px;height:1px;background:var(--warm);opacity:.55;transition:width .6s}
+.from ol.cold li .n{color:var(--ink2)}
+.from ol.cold li i{background:var(--cold);opacity:.4}
+.from li.new .n{color:var(--hi)}
+.from li .c em{font:normal 9.5px var(--sans);letter-spacing:.08em;color:var(--tag);border:1px solid var(--tag-line);border-radius:3px;padding:0 3px;margin-right:7px;vertical-align:1px}
+.flow{margin-top:auto}
+.flow li{display:flex;align-items:baseline;gap:7px;padding:3px 0;font-size:11.5px;white-space:nowrap;overflow:hidden;animation:in .5s ease-out both;transition:opacity .4s}
+.flow li i{flex:none;width:5px;height:5px;border-radius:50%;transform:translateY(-1px)}
+.flow li b{font-weight:500}
+.flow li .to{color:var(--dim)}
+.flow li .m{margin-left:auto;font:10.5px var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
+.flow li .m.bad{color:var(--bad)}
+.flow li i.dg{width:7px;height:7px;border:1.5px solid;transform:translateY(0)}
+.flow li .o{color:var(--faint);font-weight:400;font-size:10.5px;margin-left:5px}
+.flow li:not(.human) b{color:var(--ink3);font-weight:400}
+
+/* 导演字幕：纪录片式的一行，出现在地球左下 */
+/* 导演的字幕：放在地球下面、两栏中间 */
+.cap{position:fixed;left:360px;right:356px;bottom:104px;width:max-content;max-width:410px;margin:0 auto;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .9s,transform .9s;padding-left:14px;border-left:1px solid var(--cap-line)}
+.cap.on{opacity:1;transform:none;animation:capout 6.2s forwards}
+@keyframes capout{0%,82%{opacity:1}100%{opacity:0}}
+.cap .k{display:block;font-size:10px;letter-spacing:.42em;color:var(--warm);opacity:.75;margin-bottom:7px}
+.cap .t{font:var(--cap-w) 15px/1.65 var(--sans);letter-spacing:.06em;color:var(--cap-ink);text-shadow:var(--cap-shadow)}
+
+/* 下钻卡片 */
+.card{position:fixed;left:0;top:0;width:280px;padding:16px 18px 14px;background:var(--card-bg);border:1px solid var(--card-line);border-radius:var(--card-r);box-shadow:var(--card-shadow);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s;user-select:none}
+.card.on{opacity:1;visibility:visible}
+.card .x{position:absolute;right:8px;top:6px;width:24px;height:24px;color:var(--faint);font-size:16px;line-height:24px}
+.card .x:hover{color:var(--ink)}
+.card .ch{display:flex;align-items:baseline;gap:9px;padding-right:20px}
+.card .ch b{font:600 16px var(--head);letter-spacing:.06em}
+.card .ch span{color:var(--dim);font-size:11px}
+.card .cs{margin-top:4px;color:var(--faint);font-size:10.5px;letter-spacing:.04em}
+.card .cn{margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--dim)}
+.card .cn span{white-space:nowrap}
+.card .cn b{font:400 15px var(--mono);margin-right:4px;font-variant-numeric:tabular-nums}
+.card .cn .h b{color:var(--warm)}
+.card .cn .m b{color:var(--cold)}
+.card .cn .bk b{color:var(--bad)}
+.card .ck{margin-top:3px;font-size:10.5px;color:var(--tag)}
+.card .ct{display:block;width:100%;height:40px;margin:12px 0 10px}
+.card .cl{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;margin-top:5px;align-items:baseline}
+.card .cl>span{color:var(--faint);font-size:10px;letter-spacing:.14em;width:30px}
+.card .cl em{font-style:normal;color:var(--ink)}
+.card .cl em i{font:normal 10px var(--mono);color:var(--faint)}
+.card .cl s{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.card .cf{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);font-size:9.5px;color:var(--faint);letter-spacing:.06em}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+
+
+/* 底部：时间轴（上沿一道细线是服务器的 CPU / 内存，下面是流量）。此刻时右边只有“回放今天 · 此刻”，回放时才露倍速 */
+.deck{position:fixed;left:36px;right:32px;bottom:24px;height:62px;display:flex;align-items:center;gap:16px;user-select:none}
+#play{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--btn-line);display:grid;place-items:center;transition:border-color .2s,background .2s}
+#play:hover{border-color:var(--btn-hi);background:var(--btn-bg)}
+#play svg{width:13px;height:13px;fill:var(--ink)}
+#play .i-play{display:none}
+#play.paused .i-play{display:block}
+#play.paused .i-pause{display:none}
+.tl{flex:1;height:62px;position:relative}
+#hist{width:100%;height:100%;display:block;cursor:ew-resize;touch-action:none}
+.spd{flex:none;display:flex;gap:2px;font:11px var(--mono)}
+.spd button{padding:5px 8px;border-radius:4px;color:var(--faint);transition:color .2s,background .2s}
+.spd button:hover{color:var(--dim)}
+.spd button.on{color:var(--ink);background:var(--spd-on)}
+.spd .rp{display:none;font-family:var(--sans);letter-spacing:.1em;color:var(--dim);border:1px solid var(--btn-line);border-radius:999px;padding:4px 11px;margin-right:4px}
+.spd .rp::before{content:"↺";margin-right:5px}
+.spd .rp:hover{color:var(--ink);border-color:var(--btn-hi);background:var(--btn-bg)}
+.spd.live .rp{display:inline-block}
+.spd.live button[data-s="60"],.spd.live button[data-s="120"],.spd.live button[data-s="600"]{display:none}
+.spd button:focus-visible{outline:1px solid var(--dim);outline-offset:1px}
+/* 时间轴读数：右上角一行，播放头那一刻的 CPU / 内存 + 这一天的峰值和均值；线型和时间轴上沿那道对得上 */
+/* 指着时间轴时的小提示 */
+.tip{position:absolute;left:0;bottom:calc(100% + 4px);transform:translateX(-50%);z-index:2;padding:4px 9px;white-space:nowrap;font-size:11px;color:var(--dim);background:var(--card-bg);border:1px solid var(--card-line);border-radius:calc(var(--card-r) * .6);box-shadow:var(--card-shadow);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;transition:opacity .15s;pointer-events:none}
+.tip.on{opacity:1}
+.tip b{font:500 12px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.tip small{font-size:10px;color:var(--faint)}
+.tip em{font-style:normal;color:var(--warm);margin-left:10px;letter-spacing:.06em}
+.note{position:fixed;left:36px;bottom:92px;font-size:10.5px;letter-spacing:.14em;color:var(--faint);pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 8px var(--bg),0 0 14px var(--bg)}
+/* 指着时间轴时：提示和帮助行别叠在一起 */
+.tl-hover .note{opacity:0;transition:opacity .15s}
+
+@media (max-width:760px){
+  html,body{font-size:11px}
+  .mast{left:18px;top:16px}
+  .ttl b{font-size:13px}
+  .ttl span{display:none}   /* 手机上标题后面放「退出」；地域在 IP 那行、核数在左栏都有 */
+  .ttl .out{padding:6px 0 6px 12px}
+  .clock{font-size:21px;margin-top:8px}
+  .clock small{display:none}
+  .tally{margin-top:10px;font-size:10px}
+  .tally p{gap:10px}
+  .tally p+p{margin-top:4px}
+  .tally span+span::before{margin-right:10px}
+  .tally b{font-size:12px;margin-right:3px}
+  .legend{margin-top:8px}
+  .styles{position:fixed;left:auto;right:8px;top:36px;margin:0;display:flex;gap:0;justify-content:flex-start}
+  .styles .grp{gap:0}
+  .styles .grp+.grp{margin-left:4px;padding-left:4px;border-left:1px solid var(--line)}
+  .styles span,.styles kbd{display:none}
+  .styles button{padding:5px}
+  .styles button.on{background:none}
+  .styles i{width:13px;height:13px}
+  .side{left:18px;right:18px;top:auto;bottom:82px;width:auto;height:176px;overflow:hidden;flex-direction:row;gap:18px}
+  .side section{flex:1;min-width:0}
+  .side h3{font-size:10px;letter-spacing:.14em;margin-bottom:3px;padding-bottom:5px}
+  .side h3.cold{margin-top:10px}
+  .from li{padding:1px 0 2px}
+  .from li .n{font-size:11.5px}
+  .from li .r{display:none}
+  .from ol li:nth-child(n+5){display:none}
+  .from ol.cold li:nth-child(n+4){display:none}
+  .from li .c em{display:none}
+  .flow{margin-top:0}
+  .flow li{font-size:10.5px;flex-wrap:nowrap}
+  .flow li .m{display:none}
+  .flow li .to{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .flow li:nth-child(n+8){display:none}
+  .deck{left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));gap:10px;height:40px}
+  .tl{height:40px}
+  .spd button{padding:4px 5px;font-size:10px}
+  .note{left:18px;bottom:auto;top:16px;right:18px;text-align:right;font-size:9.5px;letter-spacing:.06em}
+  .hostip{gap:10px;margin-top:5px;cursor:pointer}
+  .hostip b{font-size:13px}
+  .hostip span{display:none}
+  .hostip em{font:normal 10.5px var(--mono);color:var(--dim)}
+  .hostip em i{font-style:normal;margin-left:6px;color:var(--faint)}
+  body.rig-open .hostip{pointer-events:none}
+  .cap{left:18px;right:18px;max-width:none;bottom:auto;top:57vh;padding-left:10px}
+  .cap .k{font-size:9px;margin-bottom:4px}
+  .cap .t{font-size:13px}
+  .card{left:10px;right:10px;top:auto;bottom:calc(64px + env(safe-area-inset-bottom));width:auto;transform:none!important;max-height:46vh;overflow:auto}
+  body::before{display:block;left:0;right:0;top:auto;bottom:0;width:auto;height:282px;border-left:0;border-top:1px solid var(--line);background:rgba(var(--shade),.9)}
+  body::after{display:block;width:100vw;height:150px;background:linear-gradient(to bottom,rgba(var(--shade),.9) 40%,rgba(var(--shade),0));-webkit-mask-image:none;mask-image:none}
+}
+@media (max-width:760px) and (max-height:700px){ .from h3.cold,.from ol.cold{display:none} }
+
+@media (prefers-reduced-motion:reduce){ .boot{animation:none;opacity:1} .cap,.cap.on,.card,.mast,.mast>*,.side,.deck,.note,.colo,.styles button,.styles i,body::before,body::after{transition:none;animation:none} .flow li{animation:none} }
+
+/* ───── 锁着（没登录）：整页盖着锁（.vault），底下的面板跟数据有关的一律不出来 ───── */
+/* 锁着（locked）和弧线还在飞（opening）时，刊头只留标题和账号密码（或正在翻出来的 IP），别的都藏着 */
+html.locked .hostip,html.locked .ttl span,html.locked .ttl .out,html.locked .clock,
+html:is(.locked,.opening) .alert,html:is(.locked,.opening) .when,html:is(.locked,.opening) .tally,html:is(.locked,.opening) .legend,
+html:is(.locked,.opening) .side,html:is(.locked,.opening) .rig,html:is(.locked,.opening) .deck,html:is(.locked,.opening) .cap,html:is(.locked,.opening) .card,
+html.opening .ttl span,html.opening .ttl .out,html.opening .clock,html:is(.locked,.opening) .styles{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+/* 锁（.vault）：透明的一层，只管把登录栏放在正中；背后是 globe.js 画的星空和银河（锁着时不画地球）。
+   登录栏和左右两栏一个样子：直角、不垫底块，标题行、细线分行，字靠描边在星空上读清。对了沿正中一道光缝裂成两半，
+   两半滑向左右两栏的位置（lock.js），地球从中间推近 */
+.vault{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;pointer-events:none;font-family:var(--sans);--lk-line:rgba(236,235,231,.42);--lk-hi:#ecebe7}
+.vault[hidden]{display:none}
+.lock{pointer-events:auto;width:300px;max-width:100%;color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 8px var(--bg),0 0 16px var(--bg);animation:lockin .7s cubic-bezier(.2,.7,.2,1) .15s both}
+.lock[hidden]{display:none}
+@keyframes lockin{from{opacity:0;transform:translateY(8px)}}
+.lock .lh{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--lk-line)}
+.lock h3{margin:0;font:500 11px var(--head);letter-spacing:.24em;color:var(--dim)}
+.lock .lh span{font:10px var(--mono);letter-spacing:.14em;color:var(--faint)}
+.fld{display:grid;grid-template-columns:56px 1fr;align-items:center;height:50px;border-bottom:1px solid var(--lk-line);transition:border-color .15s,box-shadow .15s}
+.fld span{font:500 11px var(--head);letter-spacing:.24em;color:var(--dim);transition:color .15s}
+.fld input{width:100%;height:100%;min-width:0;padding:0;border:0;border-radius:0;background:none;color:var(--ink);font:15px var(--mono);letter-spacing:.04em;caret-color:var(--lk-hi);outline:none;text-shadow:inherit}
+.fld input[type=password]{letter-spacing:.24em}
+.fld.pw{grid-template-columns:56px 1fr auto}
+.fld .eye{height:100%;padding:0 0 0 12px;border:0;border-radius:0;background:none;color:var(--dim);font:500 11px var(--head);letter-spacing:.24em;cursor:pointer;text-shadow:inherit;transition:color .15s}
+.fld .eye:hover,.fld .eye:focus-visible{color:var(--lk-hi);outline:none}
+.fld .eye:disabled{opacity:.45;cursor:default}
+.fld:focus-within{border-bottom-color:var(--lk-hi);box-shadow:0 1px 0 var(--lk-hi)}
+.fld:focus-within span{color:var(--lk-hi)}
+.fld input:disabled{opacity:.45}
+.fld input:-webkit-autofill{-webkit-text-fill-color:var(--ink);transition:background-color 9999s}   /* 浏览器自动填的浅底不要 */
+.lock.no .fld{border-bottom-color:var(--bad);box-shadow:0 1px 0 var(--bad);transition:none}   /* 和红字同一帧变红 */
+.lock.no .fld:nth-of-type(2) input{animation:lno .36s ease-out}
+@keyframes lno{20%{transform:translateX(-7px)}45%{transform:translateX(5px)}70%{transform:translateX(-2px)}}
+.lock .rem{display:flex;align-items:center;gap:10px;margin:14px 0 18px;font-size:11px;letter-spacing:.14em;color:var(--dim);cursor:pointer}
+.lock .rem input{position:absolute;opacity:0;width:1px;height:1px}
+.lock .rem i{flex:none;width:9px;height:9px;border:1px solid currentColor}
+.lock .rem input:checked+i{background:var(--lk-hi);border-color:var(--lk-hi)}
+.lock .rem input:focus-visible+i{outline:1px solid var(--lk-hi);outline-offset:3px}
+.lock .go{display:block;width:100%;height:38px;padding:0 0 0 .6em;border:1px solid var(--lk-hi);border-radius:0;background:color-mix(in srgb,var(--lk-hi) 6%,transparent);color:var(--lk-hi);font:500 12px var(--head);letter-spacing:.6em;text-shadow:none;cursor:pointer;transition:background-color .15s,color .15s}
+.lock .go:hover,.lock .go:focus-visible{background:var(--lk-hi);color:var(--bg);outline:none}
+.lock .go:disabled{cursor:default;opacity:.5}
+.lock.busy .go{opacity:.75;letter-spacing:.2em;padding:0}
+.vault .lst{margin:10px 0 0;min-height:16px;font:11px/16px var(--mono);letter-spacing:.04em;color:var(--dim)}
+.lst[hidden]{display:block;visibility:hidden}   /* 占着位置，出错时栏不跳 */
+.lst.bad{color:var(--bad)}
+.lst.ok{color:var(--lk-hi)}
+/* 对开：正中一道竖的光缝，两半往左右滑开（lock.js 的 split） */
+.vault .seam{position:fixed;top:0;bottom:0;width:1px;background:linear-gradient(transparent,var(--lk-hi) 25%,var(--lk-hi) 75%,transparent);transform-origin:50% 50%}
+.vault .half{position:fixed;margin:0;animation:none}
+@media (max-width:760px){
+  .vault{place-items:start center;padding-top:18vh}
+}
+/* 刚解锁：各块依次浮上来（状态 → 计数 → 左栏 → 右栏 → 时间轴） */
+html.unlocking .ttl span,html.unlocking .ttl .out,html.unlocking .clock,html.unlocking .styles,html.unlocking .alert,html.unlocking .when,html.unlocking .tally,html.unlocking .rig,html.unlocking .side,html.unlocking .deck{animation:unl 1.1s cubic-bezier(.2,.7,.2,1) both}
+html.unlocking .alert{animation-delay:.35s}          /* 落地后先停一拍，只有门亮 */
+html.unlocking .tally{animation-delay:.5s}
+html.unlocking .ttl span,html.unlocking .ttl .out,html.unlocking .clock{animation-delay:.65s}
+html.unlocking .when{animation-delay:.8s}
+html.unlocking .rig{animation-delay:1s}
+html.unlocking .side{animation-delay:1.25s}
+html.unlocking .deck,html.unlocking .styles{animation-delay:1.5s}
+@keyframes unl{from{opacity:0;transform:translateY(8px)}}
+@media (max-width:760px){
+}
+@media (prefers-reduced-motion:reduce){ html.unlocking *{animation:none!important} }
+
+#terra{pointer-events:auto;cursor:pointer;font:11px var(--sans);background:none;border:none;color:inherit;padding:0}
+/* 功能菜单：和左右两栏同一套——没有底框，细线分栏，颜色全用页面变量，两种画法自动跟着走 */
+#commands{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:max(9vh,24vh - 60px) max(28px,(100vw - 1160px)/2) 40px;border:0;background:none;color:var(--ink);font:15px/1.5 var(--sans);overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none}
+#commands[open]{animation:menu-in .22s ease-out}
+@keyframes menu-in{from{opacity:0;transform:translateY(6px)}}
+#commands::backdrop{background:color-mix(in srgb,var(--bg) 80%,transparent)}
+html:has(#commands[open]) body>:not(#gl,dialog){opacity:0!important;transition:opacity .22s!important}        /* 面板的字先让开，不和菜单叠在一起 */
+#commands input{appearance:none;-webkit-appearance:none;display:block;width:100%;padding:0 0 14px;border:0;border-bottom:1px solid var(--dim);border-radius:0;outline:0;background:none;color:inherit;font:300 22px/1.4 var(--head);letter-spacing:.02em;caret-color:var(--warm);transition:border-color .2s}
+#commands input:focus{border-color:var(--ink)}
+#commands input::placeholder{color:var(--dim)}
+#commands input::-webkit-search-cancel-button{display:none}
+#commands>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px 44px;margin-top:44px;color:var(--dim)}
+#commands>div:not(:has(section)){display:block}
+#commands h3{margin:0;padding-bottom:10px;border-bottom:1px solid var(--line);font:500 12px var(--head);letter-spacing:.24em;color:var(--dim)}
+#commands button{display:flex;justify-content:space-between;gap:10px;width:100%;padding:12px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;text-align:left;color:var(--ink);cursor:pointer;transition:color .15s,border-color .15s;scroll-margin-block:60px}
+#commands button:hover{border-color:var(--dim)}
+#commands button:focus,#commands:has(input:focus) button.first{outline:0;color:var(--warm);border-color:currentColor}
+#commands button b{font-weight:400;color:var(--dim)}
+#commands small{display:block;margin-top:22px;font-size:12px;color:var(--dim)}
+#commands small:empty{display:none}
+#commands .event-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;max-width:760px;font-variant-numeric:tabular-nums}
+#commands .event-row button:last-child{min-width:44px;justify-content:center;color:var(--dim)}
+#commands .event-row button:last-child:is(:hover,:focus){color:var(--warm)}
+@media (max-width:1000px){#commands>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 28px;margin-top:30px}}
+@media (max-width:760px){#commands{padding:calc(22px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));font-size:14px}#commands>div{gap:26px 20px;margin-top:24px}#commands button{min-height:44px;padding:11px 0}}
+@media (prefers-reduced-motion:reduce){#commands[open]{animation:none}}
+body.ambient :is(.side,.rig,.deck,.cap,.card,.cal,.mast>:not(.ttl,.alert)){visibility:hidden}
+#commands input[hidden]{display:none}
+#vitals{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:var(--ui-r-win);width:min(520px,78vw);padding:24px;line-height:1.7;overflow-wrap:anywhere}
+#vitals button{float:right}
+#vitals h3{margin:18px 0 8px;border-top:1px solid var(--line);padding-top:12px}
+#vitals p{padding:3px 0}
+#vitals::backdrop{background:var(--scrim)}
+#comparison{color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:20px;border-radius:var(--ui-r-win);width:min(430px,80vw);line-height:1.7}
+#comparison button{float:right}
+#comparison p{color:var(--dim);margin:8px 0}
+#comparison table{width:100%;font-variant-numeric:tabular-nums}
+#comparison td{padding:6px 0;border-bottom:1px solid var(--line);text-align:right}
+#comparison td:first-child{text-align:left}
+#comparison::backdrop{background:var(--scrim)}

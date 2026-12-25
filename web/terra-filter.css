@@ -1,0 +1,8 @@
+.route-focus:not([hidden]){position:fixed;left:50%;transform:translateX(-50%);bottom:104px;display:flex;align-items:center;gap:12px;padding:3px 10px;max-width:min(90vw,440px);white-space:nowrap;background:var(--card-bg);border:1px solid var(--card-line);color:var(--ink);z-index:5}
+.route-focus span{overflow:hidden;text-overflow:ellipsis}
+.route-focus button{padding:8px 2px}
+.route-focus button:last-child{font-size:18px;line-height:1}
+.route-focus button:disabled{opacity:.4}
+.card .route-city{padding:3px 0;border-bottom:1px dotted var(--dim)}
+body.route-active .cap,body:is(.sheet,.ambient,.calopen,.rig-open) .route-focus{visibility:hidden}
+@media(max-width:800px){.route-focus:not([hidden]){bottom:calc(72px + env(safe-area-inset-bottom));font-size:11px;gap:6px}}

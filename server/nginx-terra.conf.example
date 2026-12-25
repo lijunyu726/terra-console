@@ -1,0 +1,81 @@
+# Terra 面板 Nginx 反向代理配置模板
+# 复制到 /etc/nginx/conf.d/terra.conf（或 sites-available），替换域名与 TLS 证书路径后执行：
+#   nginx -t && systemctl reload nginx
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name terra.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name terra.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/terra.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/terra.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    root /opt/terra-console/web;
+    index index.html;
+    client_max_body_size 8k;
+
+    # 安全响应头仅放在 server 级（location 中只配置 expires，避免覆盖继承）
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+
+    # 内部会话鉴权子请求
+    location = /api/auth {
+        internal;
+        proxy_pass http://127.0.0.1:8741;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Cookie $http_cookie;
+        proxy_read_timeout 10s;
+    }
+
+    location = /login { return 302 /; }
+
+    # 登录 / 退出直通后端
+    location ~ ^/api/(login|logout)$ {
+        proxy_pass http://127.0.0.1:8741;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 15s;
+    }
+
+    # 所有数据接口需经过会话鉴权；未登录统一返回 JSON 401
+    location /api/ {
+        auth_request /api/auth;
+        error_page 401 = @api_401;
+        proxy_pass http://127.0.0.1:8741;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 15s;
+        access_log off;
+    }
+    location @api_401 {
+        default_type "application/json; charset=utf-8";
+        return 401 '{"ok":false,"error":"未登录"}';
+    }
+
+    # 地图二进制与贴图缓存 7 天
+    location ~* \.(bin|webp|png)$ {
+        gzip on;
+        gzip_types application/octet-stream;
+        expires 7d;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

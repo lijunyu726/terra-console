@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Terra Console Collector every 30 seconds
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=30s
+AccuracySec=2s
+Unit=terra-console-collect.service
+
+[Install]
+WantedBy=timers.target

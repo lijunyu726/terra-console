@@ -1,0 +1,25 @@
+{
+  "order": ["www", "api", "docs"],
+  "sites": {
+    "api": {
+      "label": "API 服务",
+      "deps": {
+        "units": ["my-api"],
+        "containers": []
+      }
+    },
+    "internal.example.com": {
+      "hidden": true
+    }
+  },
+  "firewall_open": ["tcp/22", "tcp/80", "tcp/443"],
+  "expected_failed": ["ipmi", "mcelog"],
+  "labels": {
+    "sshd": "SSH",
+    "nginx": "Nginx",
+    "docker": "Docker",
+    "terra-console": "Terra 面板后端",
+    "terra-console-traffic": "Terra 访问流水",
+    "terra-console-collect": "Terra 指标采集"
+  }
+}

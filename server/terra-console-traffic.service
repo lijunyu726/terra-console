@@ -1,0 +1,52 @@
+# Terra 访问流水解析服务（traffic.py）：常驻跟读 Nginx 访问日志，不联网
+# 注意：请将下面的 User 设为你的服务器上对 Nginx 日志目录有读权限的用户（如 www-data、nginx 或 www）
+[Unit]
+Description=Terra Console Nginx Access Log Tailer
+After=local-fs.target
+
+[Service]
+Type=simple
+User=www-data
+Group=terra-console
+EnvironmentFile=-/etc/terra-console/env
+ExecStart=/usr/bin/python3 -I -B /opt/terra-console/traffic.py
+Restart=always
+RestartSec=5
+UMask=0027
+Nice=10
+
+MemoryMax=192M
+MemorySwapMax=0
+TasksMax=8
+CPUQuota=30%
+
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ReadWritePaths=/var/lib/terra-console/traffic
+InaccessiblePaths=-/etc/terra-console -/root
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

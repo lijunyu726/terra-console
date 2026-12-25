@@ -1,0 +1,22 @@
+# 环境、本地数据与缓存
+.env
+.env.*
+scratch/
+geoip/*.mmdb
+*.mmdb
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Node / 前端本地测试缓存
+node_modules/
+
+# 系统与编辑器
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.log

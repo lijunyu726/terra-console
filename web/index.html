@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN" data-style="deep" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Terra · 服务器监控</title>
+<link rel="icon" type="image/png" href="studio/icon-192.png">
+<link rel="apple-touch-icon" href="studio/apple-touch-icon.png">
+<link rel="stylesheet" href="globe.css">
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="terra-filter.css">
+<link rel="stylesheet" href="terra-ctrl.css">
+<!-- 地图素材（约 2 MB）和深空先显示的小星图在这里就开始下，不等 globe.js 下完、解析完 -->
+<link rel="preload" href="land-points.bin" as="fetch" crossorigin>
+<link rel="preload" href="land-attr.bin" as="fetch" crossorigin>
+<link rel="preload" href="land-tone.bin" as="fetch" crossorigin>
+<link rel="preload" href="lights.bin" as="fetch" crossorigin>
+<link rel="preload" href="stars.bin" as="fetch" crossorigin>
+<link rel="preload" href="elev-d.bin" as="fetch" crossorigin>
+<link rel="preload" href="starfield-s.webp" as="image">
+</head>
+<body class="intro">
+<p class="boot" id="boot" role="status">正在载入地图…</p>
+<canvas id="gl" aria-label="按真实昼夜显示的地球，弧线表示从各地飞向服务器的访问。选择城市可查看当天的访问，按 1、2 切换画法"></canvas>
+<canvas id="hud" aria-hidden="true"></canvas>
+
+<!-- 没登录时：背后是星空（globe.js 锁着时只画天），正中一栏登录，样子和左右两栏一样（lock.js） -->
+<div class="vault" id="vault" hidden>
+  <form class="lock" id="lock" autocomplete="on" novalidate hidden>
+    <div class="lh"><h3>登录</h3><span>Terra</span></div>
+    <label class="fld"><span>账号</span><input name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+    <label class="fld pw"><span>密码</span><input name="password" type="password" autocomplete="current-password" required><button type="button" class="eye" aria-pressed="false" aria-label="显示密码">显示</button></label>
+    <label class="rem"><input name="remember" type="checkbox" checked><i></i>30 天内免登录</label>
+    <button type="submit" class="go">登录</button>
+    <p class="lst" id="lst" role="status" aria-live="polite" hidden><span></span></p>
+  </form>
+</div>
+
+<header class="mast">
+  <div class="ttl"><button id="terra" aria-haspopup="true" aria-controls="ctrl-pop" title="控制中心（.）"><b>Terra</b></button><span id="hostmeta">服务器</span><button type="button" id="ctrl-btn" class="ctrl-btn" aria-haspopup="true" aria-expanded="false" aria-controls="ctrl-pop" title="控制中心（.）" aria-label="控制中心"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/><circle cx="5.5" cy="4.5" r="1.4" fill="var(--bg)"/><circle cx="10.5" cy="8" r="1.4" fill="var(--bg)"/><circle cx="6.8" cy="11.5" r="1.4" fill="var(--bg)"/></svg><i class="eco-dot" aria-hidden="true"></i></button></div>
+  <p class="hostip" id="hostip"></p>
+  <div class="alert" id="alert" aria-live="polite"></div>
+  <div class="clock" id="clock">——</div>
+  <div class="when"><button type="button" id="when" aria-haspopup="dialog" aria-expanded="false" aria-controls="cal" title="打开日历，选择日期"><span id="whenT">——</span><span id="whenM">此刻</span></button><button type="button" id="back" hidden>回到此刻</button></div>
+  <div class="tally" id="tally"></div>
+  <div class="legend" id="legend" aria-hidden="true"></div>
+</header>
+
+<aside class="side">
+  <section class="board" id="board" aria-label="站点与服务器状态"></section>
+  <section class="from">
+    <h3>真人</h3>
+    <ol id="humans"></ol>
+    <h3 class="cold">机器<span>按网络</span></h3>
+    <ol id="bots" class="cold"></ol>
+  </section>
+  <section class="flow">
+    <h3 id="flowh">此刻</h3>
+    <ol id="flow"></ol>
+    <p class="quiet" id="quiet" hidden></p>
+  </section>
+</aside>
+
+<p class="cap" id="cap" aria-live="polite"></p>
+<div class="card" id="card" role="dialog" aria-label="城市详情"></div>
+<aside class="rig" id="rig" aria-label="服务器"></aside>
+<div class="cal" id="cal" role="dialog" aria-label="日历：选择日期" hidden></div>
+
+<footer class="deck">
+  <button type="button" id="play" aria-label="暂停">
+    <svg viewBox="0 0 16 16" class="i-pause"><rect x="4" y="3" width="2.4" height="10" rx=".6"/><rect x="9.6" y="3" width="2.4" height="10" rx=".6"/></svg>
+    <svg viewBox="0 0 16 16" class="i-play"><path d="M5 3.2v9.6c0 .5.5.8.9.5l7.2-4.8a.6.6 0 0 0 0-1L5.9 2.7c-.4-.3-.9 0-.9.5z"/></svg>
+  </button>
+  <div class="tl"><canvas id="hist" aria-label="当天 0 点到 24 点的访问量，每 10 分钟一根柱：暖色为真人，冷色为机器，柱顶红色为 5xx，轴下红色细带为停机时段。点击或拖动可从所选时刻回放，按 ← → 移动 10 分钟"></canvas>
+    <p class="tip" id="tip" aria-hidden="true"></p></div>
+  <div class="spd" id="spd">
+    <button type="button" data-s="replay" class="rp" title="从今天 0 点开始回放（按 ←）">回放今天</button><button type="button" data-s="60" title="回放速度：每秒播放 1 分钟">60×</button><button type="button" data-s="120" title="回放速度：每秒播放 2 分钟">120×</button><button type="button" data-s="600" title="回放速度：每秒播放 10 分钟">600×</button><button type="button" data-s="live" class="now" title="回到此刻，显示实时访问">此刻</button>
+  </div>
+  <div class="note"></div>
+</footer>
+
+<div class="ctrl-pop" id="ctrl-pop" role="dialog" aria-modal="true" aria-label="控制中心" hidden>
+  <div class="osd-panel">
+    <p class="osd-eyebrow" id="osd-eyebrow" role="status"></p>
+
+    <div class="osd-rows">
+      <div class="osd-line">
+        <span class="osd-key">画法</span>
+        <nav class="styles osd-vals" id="styles" aria-label="画法"></nav>
+      </div>
+
+      <div class="osd-line">
+        <span class="osd-key">隐私</span>
+        <div class="osd-vals" role="group" aria-label="隐私模式">
+          <button type="button" class="osd-opt" data-osd="privacy" data-val="false" aria-pressed="false">关闭</button>
+          <button type="button" class="osd-opt" data-osd="privacy" data-val="true" aria-pressed="false">隐去域名与 IP<kbd>P</kbd></button>
+        </div>
+      </div>
+
+      <div class="osd-line">
+        <span class="osd-key">画质</span>
+        <div class="osd-vals" role="group" aria-label="渲染画质">
+          <button type="button" class="osd-opt" data-osd="quality" data-val="auto" aria-pressed="false">自动</button>
+          <button type="button" class="osd-opt" data-osd="quality" data-val="fine" aria-pressed="false">精细</button>
+          <button type="button" class="osd-opt" data-osd="quality" data-val="balanced" aria-pressed="false">均衡</button>
+          <button type="button" class="osd-opt" data-osd="quality" data-val="saver" aria-pressed="false">省电</button>
+        </div>
+      </div>
+
+      <div class="osd-line">
+        <span class="osd-key">自动沉浸</span>
+        <div class="osd-vals" role="group" aria-label="闲置自动沉浸">
+          <button type="button" class="osd-opt" data-osd="idle" data-val="0" aria-pressed="false">关</button>
+          <button type="button" class="osd-opt" data-osd="idle" data-val="1" aria-pressed="false">1分</button>
+          <button type="button" class="osd-opt" data-osd="idle" data-val="3" aria-pressed="false">3分</button>
+          <button type="button" class="osd-opt" data-osd="idle" data-val="5" aria-pressed="false">5分</button>
+          <button type="button" class="osd-opt" data-osd="idle" data-val="10" aria-pressed="false">10分</button>
+          <button type="button" class="osd-opt" data-osd="idle" data-val="30" aria-pressed="false">30分</button>
+        </div>
+      </div>
+
+      <div class="osd-line">
+        <span class="osd-key">沉浸保留</span>
+        <div class="osd-vals" role="group" aria-label="沉浸保留内容">
+          <button type="button" class="osd-opt" data-osd="keep" data-val="none" aria-pressed="false">仅地球</button>
+          <button type="button" class="osd-opt" data-osd="keep" data-val="clock" aria-pressed="false">地球 + 时间</button>
+        </div>
+      </div>
+
+      <div class="osd-line">
+        <span class="osd-key">辅助</span>
+        <div class="osd-vals" role="group" aria-label="沉浸辅助">
+          <button type="button" class="osd-opt" data-osd="wake" aria-pressed="false">异常自动唤醒</button>
+          <button type="button" class="osd-opt" data-osd="awake" aria-pressed="false">屏幕常亮</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="osd-actions">
+      <button type="button" class="osd-act pri" data-act="rest">进入沉浸<kbd>F</kbd></button>
+      <button type="button" class="osd-act" data-act="install" id="osd-install" hidden>安装为桌面应用</button>
+      <button type="button" class="osd-act out" id="out" hidden>退出登录</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="globe.js"></script>
+</body>
+</html>
