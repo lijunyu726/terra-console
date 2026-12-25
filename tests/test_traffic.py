@@ -25,6 +25,8 @@ def enc(v):
         return bytes([0, 14 - 7]) if not v else bytes([1, 14 - 7])  # 扩展类型：ctrl 低位是值，下一字节是类型-7
     if isinstance(v, str):
         b = v.encode()
+        if 29 <= len(b) < 285:
+            return bytes([(2 << 5) | 29, len(b) - 29]) + b
         return bytes([(2 << 5) | len(b)]) + b
     if isinstance(v, float):
         return bytes([(3 << 5) | 8]) + struct.pack(">d", v)
@@ -59,6 +61,23 @@ class MmdbTest(unittest.TestCase):
     def tearDown(self):
         self.r.close()
         self.tmp.cleanup()
+
+    def test_optional_geo_databases(self):
+        for city, asn in [(False, False), (True, False), (False, True), (True, True)]:
+            with self.subTest(city=city, asn=asn), tempfile.TemporaryDirectory() as folder:
+                if city:
+                    build_mmdb(os.path.join(folder, "dbip-city.mmdb"),
+                               {"location": {"latitude": 30.29, "longitude": 120.16}})
+                if asn:
+                    build_mmdb(os.path.join(folder, "dbip-asn.mmdb"),
+                               {"autonomous_system_organization": "Example"})
+                geo = traffic.Geo(folder)
+                for reader in (geo.city, geo.asn):
+                    if reader is not None:
+                        self.addCleanup(reader.close)
+                event = geo.lookup("1.2.3.4")
+                self.assertEqual(event["lat"], 30.29 if city else None)
+                self.assertEqual(event["org"], "Example" if asn else "")
 
     def test_lookup_hit_and_miss(self):
         hit = self.r.get("1.2.3.4")

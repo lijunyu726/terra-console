@@ -88,5 +88,5 @@ cat <<'NEXT'
   2. 设置登录账号与口令（交互输入，不会留在命令行历史）：
        sudo python3 /opt/terra-console/set_password.py admin
   3. 参考 server/nginx-terra.conf.example 配置 Nginx 站点与 HTTPS 证书，然后执行 nginx -t && systemctl reload nginx
-  4. （可选）下载 DB-IP 免费城市/ASN 库（.mmdb）放到 /opt/terra-console/geoip/ 后重启 terra-console-traffic，即可在三维地球上显示访客地理弧线。
+  4. （可选）下载 DB-IP Lite 城市和 ASN 库，解压并分别命名为 dbip-city.mmdb 和 dbip-asn.mmdb，放到 /opt/terra-console/geoip/ 后重启 terra-console-traffic，即可在三维地球上显示访客地理弧线。
 NEXT

@@ -119,9 +119,17 @@ def hour_of(t):
 # ---------- 位置 ----------
 
 class Geo:
+    @staticmethod
+    def _optional_db(geo_dir, name):
+        try:
+            return mmdb.Reader(os.path.join(geo_dir, name))
+        except (OSError, ValueError) as exc:
+            print(f"GeoIP：{name} 不可用（{type(exc).__name__}），继续采集访问流水", file=sys.stderr, flush=True)
+            return None
+
     def __init__(self, geo_dir):
-        self.city = mmdb.Reader(os.path.join(geo_dir, "dbip-city.mmdb"))
-        self.asn = mmdb.Reader(os.path.join(geo_dir, "dbip-asn.mmdb"))
+        self.city = self._optional_db(geo_dir, "dbip-city.mmdb")
+        self.asn = self._optional_db(geo_dir, "dbip-asn.mmdb")
         self._memo = {}
 
     def lookup(self, ip):
@@ -130,8 +138,8 @@ class Geo:
             return hit
         out = {"lat": None, "lon": None, "city": "", "cc": "", "country": "", "org": "", "dc": False}
         try:
-            r = self.city.get(ip) or {}
-            a = self.asn.get(ip) or {}
+            r = (self.city.get(ip) or {}) if self.city is not None else {}
+            a = (self.asn.get(ip) or {}) if self.asn is not None else {}
         except ValueError:
             r, a = {}, {}
         loc = r.get("location") or {}
