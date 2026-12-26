@@ -145,9 +145,22 @@ try {
     };
   });
   check('控制中心状态行仅含真实渲染指标且无多余提示', osdClean.eyebrow.length > 0 && !osdClean.hasHint && !osdClean.hasTerraPrefix, JSON.stringify(osdClean));
+  const readCtrlBackdrop = () => page.evaluate(() => {
+    const cs = getComputedStyle(document.getElementById('ctrl-pop'));
+    return {
+      bg: cs.backgroundColor,
+      bf: cs.backdropFilter || 'none',
+      wbf: cs.webkitBackdropFilter || 'none',
+      transition: cs.transitionProperty,
+    };
+  });
+  const deepCtrl = await readCtrlBackdrop();
+  check('深空主题控制中心为纯半透明背景且无磨砂模糊', deepCtrl.bf === 'none' && deepCtrl.wbf === 'none' && deepCtrl.bg === 'rgba(4, 6, 10, 0.46)' && deepCtrl.transition.includes('opacity'), JSON.stringify(deepCtrl));
   await page.keyboard.press('2');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'ink', { timeout: 3000 });
   check('按 2 切换至水墨主题', (await page.evaluate(() => document.documentElement.dataset.style)) === 'ink');
+  const inkCtrl = await readCtrlBackdrop();
+  check('水墨主题控制中心为纯半透明背景且无磨砂模糊', inkCtrl.bf === 'none' && inkCtrl.wbf === 'none' && inkCtrl.bg === 'rgba(238, 233, 222, 0.76)', JSON.stringify(inkCtrl));
   await page.keyboard.press('1');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'deep', { timeout: 3000 });
   check('按 1 切换回深空主题', (await page.evaluate(() => document.documentElement.dataset.style)) === 'deep');

@@ -48,8 +48,6 @@ body.economy .ctrl-btn .eco-dot { opacity: 1; }
   justify-content: center;
   padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
   background: var(--osd-scrim);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   color: var(--osd-fg);
   user-select: none;
   overflow-y: auto;
