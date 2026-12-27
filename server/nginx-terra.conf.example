@@ -2,10 +2,14 @@
 # 复制到 /etc/nginx/conf.d/terra.conf（或 sites-available），替换域名与 TLS 证书路径后执行：
 #   nginx -t && systemctl reload nginx
 
+# 登录与退出前置限速（http 块上下文生效，与后端 app.py 锁定策略形成双层防护）
+limit_req_zone $binary_remote_addr zone=terra_login:10m rate=10r/m;
+
 server {
     listen 80;
     listen [::]:80;
     server_name terra.example.com;
+    server_tokens off;
     return 301 https://$host$request_uri;
 }
 
@@ -14,6 +18,7 @@ server {
     listen [::]:443 ssl http2;
     server_name terra.example.com;
 
+    server_tokens off;
     ssl_certificate     /etc/letsencrypt/live/terra.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/terra.example.com/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;
@@ -21,13 +26,25 @@ server {
     root /opt/terra-console/web;
     index index.html;
     client_max_body_size 8k;
+    client_body_buffer_size 8k;
+    large_client_header_buffers 4 8k;
+    client_header_timeout 10s;
+    client_body_timeout 10s;
 
-    # 安全响应头仅放在 server 级（location 中只配置 expires，避免覆盖继承）
+    # 安全响应头仅放在 server 级（location 中只配置 expires 或代理指令，避免覆盖继承）
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "same-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=()" always;
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    add_header Cross-Origin-Resource-Policy "same-origin" always;
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+
+    # 禁止访问隐藏文件（如 .git / .env / .htaccess）
+    location ~ /\. {
+        return 404;
+    }
 
     # 内部会话鉴权子请求
     location = /api/auth {
@@ -37,22 +54,36 @@ server {
         proxy_set_header Content-Length "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Cookie $http_cookie;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
         proxy_read_timeout 10s;
     }
 
     location = /login { return 302 /; }
 
-    # 登录 / 退出直通后端
+    # 登录 / 退出直通后端（前置限速 + 禁止缓存，隐藏上游重复安全头以统一采用 server 级响应头）
     location ~ ^/api/(login|logout)$ {
+        limit_req zone=terra_login burst=5 nodelay;
+        limit_req_status 429;
         proxy_pass http://127.0.0.1:8741;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Permissions-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        proxy_hide_header Content-Security-Policy;
         proxy_read_timeout 15s;
     }
 
-    # 所有数据接口需经过会话鉴权；未登录统一返回 JSON 401
+    # 所有私有数据接口需经过会话鉴权；未登录统一返回 JSON 401，禁止代理缓存并关闭缓冲以适配流式日流水
     location /api/ {
         auth_request /api/auth;
         error_page 401 = @api_401;
@@ -60,10 +91,21 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_no_cache 1;
+        proxy_cache_bypass 1;
+        proxy_buffering off;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_hide_header Permissions-Policy;
+        proxy_hide_header Cross-Origin-Resource-Policy;
+        proxy_hide_header Content-Security-Policy;
         proxy_read_timeout 15s;
         access_log off;
     }
     location @api_401 {
+        expires -1;
         default_type "application/json; charset=utf-8";
         return 401 '{"ok":false,"error":"未登录"}';
     }

@@ -1,0 +1,65 @@
+# Terra Console 公开演示（Demo）专用纯静态 Nginx 配置示例
+#
+# 重要隔离约束：
+# 1. 本配置仅用于托管由 showcase/build.py 构建的纯静态公开展示包（/opt/terra-showcase/dist）。
+# 2. 严禁与生产动态配置（server/nginx-terra.conf.example）混用，禁止共享 server_name、root 或反代规则。
+# 3. 本站点不配置任何 proxy_pass、upstream 或 auth_request，并显式拒绝全部 /api 与 /api/ 请求。
+# 4. 所有安全响应头仅写在 server 级，location 内只配置缓存/拒绝指令，避免覆盖继承。
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name demo-terra.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name demo-terra.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/demo-terra.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/demo-terra.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # 仅指向独立静态展示包构建产物，切勿指向生产 /opt/terra-console/web
+    root /opt/terra-showcase/dist;
+    index index.html;
+
+    # 纯静态站点只允许只读请求方法
+    if ($request_method !~ ^(GET|HEAD)$) {
+        return 405;
+    }
+
+    # 安全响应头仅放在 server 级（location 中不写 add_header，防止破坏继承）
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+
+    # 明确拒绝全部 API 路径，绝不反代后端，也不回落到静态文件
+    location = /api {
+        return 404;
+    }
+
+    location ^~ /api/ {
+        return 404;
+    }
+
+    # 拒绝隐藏文件访问
+    location ~ /\. {
+        return 404;
+    }
+
+    # 地图二进制与贴图缓存 7 天
+    location ~* \.(bin|webp|png)$ {
+        gzip on;
+        gzip_types application/octet-stream;
+        expires 7d;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

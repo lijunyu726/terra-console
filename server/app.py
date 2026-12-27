@@ -21,16 +21,18 @@ import datetime
 import gzip
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
 import re
+import secrets
 import sys
 import threading
 import time
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 # 路径均可通过环境变量覆盖（本地测试或自定义部署目录）
 DATA_DIR = os.environ.get("TERRA_DATA_DIR") or os.environ.get("TC_CONSOLE_DATA") or "/var/lib/terra-console"
@@ -48,6 +50,14 @@ TTL_REMEMBER = 30 * 86400
 TTL_DEFAULT = 12 * 3600
 MIN_ITERATIONS = 310000
 MAX_BODY = 4096
+MAX_URL_LEN = 512
+MAX_HEADER_COUNT = 64
+MAX_COOKIE_HEADER_LEN = 4096
+MAX_QUERY_FIELDS = 16
+MAX_USER_LEN = 64
+MAX_PASSWORD_LEN = 512
+MAX_CURSOR_LEN = 32
+MAX_REVOKED_TOKENS = 4096
 
 # 登录限速：同一 IP 10 分钟内失败 5 次，锁定 10 分钟（第 5 次即返回 429）
 FAIL_WINDOW = 600
@@ -57,8 +67,136 @@ MAX_TRACKED_IPS = 10000
 
 STATE_KEYS = ("ts", "sites", "server", "net", "biz")
 
+# 固定路由与参数允许列表
+GET_ROUTES = frozenset({
+    "/api/auth",
+    "/api/state",
+    "/api/traffic/days",
+    "/api/traffic/day",
+    "/api/traffic/live",
+    "/api/metrics/day",
+})
+POST_ROUTES = frozenset({"/api/login", "/api/logout"})
+ALLOWED_QUERY_KEYS = {
+    "/api/auth": frozenset(),
+    "/api/state": frozenset(),
+    "/api/traffic/days": frozenset(),
+    "/api/traffic/day": frozenset({"d"}),
+    "/api/metrics/day": frozenset({"d"}),
+    "/api/traffic/live": frozenset({"cursor"}),
+}
+LOGIN_ALLOWED_FIELDS = frozenset({"user", "password", "remember"})
+API_SECURITY_HEADERS = (
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("Referrer-Policy", "same-origin"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+    ("Permissions-Policy", "geolocation=(), microphone=(), camera=(), payment=(), usb=()"),
+    ("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
+)
+
+_CONTENT_LENGTH_RE = re.compile(r"^[0-9]{1,10}$")
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{1,384}\.[A-Za-z0-9_-]{43}$")
+
 MSG_BAD = "账号或密码不对"
 MSG_LOCKED = "试错太多次了，10 分钟后再来"
+
+
+def _canonical_ip(raw):
+    """将 IP 文本规范为紧凑格式（IPv4 映射的 IPv6 统一归一化为 IPv4），非法则返回 None。"""
+    if not raw or len(raw) > 64:
+        return None
+    text = raw.strip()
+    if not text or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in text):
+        return None
+    try:
+        addr = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return addr.compressed
+
+
+def _parse_trusted_proxies(raw):
+    items = set()
+    for part in (raw or "").split(","):
+        ip = _canonical_ip(part)
+        if ip:
+            items.add(ip)
+    return frozenset(items or ("127.0.0.1", "::1"))
+
+
+TRUSTED_PROXIES = _parse_trusted_proxies(os.environ.get("TERRA_TRUSTED_PROXIES"))
+
+
+def resolve_client_ip(peer_ip, real_ip_header=None, trusted_proxies=TRUSTED_PROXIES):
+    """仅当直连对端属于受信任反代时采信并规范化 X-Real-IP，防伪造与限速绕过。"""
+    peer = _canonical_ip(peer_ip) or "unknown"
+    if peer in trusted_proxies and real_ip_header:
+        cand = _canonical_ip(real_ip_header)
+        if cand:
+            return cand
+    return peer
+
+
+def _normalize_host(raw):
+    """解析 Host 请求头为 (小写主机名, 端口或 None)；包含路径/用户信息/控制字符时返回 None。"""
+    if not raw or len(raw) > 255 or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in "/\\@?#" for c in raw):
+        return None
+    try:
+        u = urlsplit("http://" + raw)
+        if not u.hostname or u.username is not None or u.password is not None or u.path or u.query or u.fragment:
+            return None
+        return u.hostname.lower(), u.port
+    except ValueError:
+        return None
+
+
+def _origin_matches_host(value, host_header, allow_path=False):
+    """严格校验 Origin（禁路径）或 Referer（允许路径）与当前 Host 是否同源。"""
+    target = _normalize_host(host_header)
+    if target is None or not value or len(value) > 2048:
+        return False
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        return False
+    try:
+        u = urlsplit(value)
+    except ValueError:
+        return False
+    scheme = u.scheme.lower()
+    if scheme not in ("http", "https") or not u.hostname:
+        return False
+    if u.username is not None or u.password is not None:
+        return False
+    if not allow_path and (u.path or u.query or u.fragment):
+        return False
+    try:
+        origin_port = u.port
+    except ValueError:
+        return False
+    t_host, t_port = target
+    if u.hostname.lower() != t_host:
+        return False
+    default_port = 443 if scheme == "https" else 80
+    if origin_port == t_port:
+        return True
+    if t_port is None and origin_port == default_port:
+        return True
+    if origin_port is None and t_port == default_port:
+        return True
+    return False
+
+
+def _is_json_content_type(header):
+    if not header:
+        return False
+    return header.split(";", 1)[0].strip().lower() == "application/json"
+
+
+def _safe_log_token(text, limit=128):
+    cleaned = "".join(ch if 32 <= ord(ch) < 127 else "?" for ch in (text or ""))
+    return cleaned[:limit]
 
 
 def b64e(raw):
@@ -90,12 +228,18 @@ class _FileCache:
 
 def _parse_auth(raw):
     a = json.loads(raw)
+    if type(a) is not dict:
+        raise ValueError("auth.json 必须是 JSON 对象")
     rec = {
         "user": str(a["user"]),
         "salt": bytes.fromhex(a["salt"]),
         "iterations": int(a["iterations"]),
         "hash": bytes.fromhex(a["hash"]),
     }
+    if not rec["user"] or len(rec["user"]) > MAX_USER_LEN:
+        raise ValueError("auth.json 用户名无效")
+    if len(rec["salt"]) < 16 or len(rec["hash"]) != 32:
+        raise ValueError("auth.json 盐值或摘要长度无效")
     if rec["iterations"] < MIN_ITERATIONS:
         raise ValueError("auth.json 的迭代次数低于 %d" % MIN_ITERATIONS)
     rec["ver"] = hashlib.sha256(b"terra-console-ver:" + rec["salt"]).hexdigest()[:12]
@@ -124,34 +268,100 @@ def check_password(user, password):
     return ok_hash and ok_user
 
 
+class RevocationStore:
+    """进程内已注销会话黑名单（仅存 SHA-256 摘要与过期时间，容量有界）。"""
+
+    def __init__(self, max_entries=MAX_REVOKED_TOKENS):
+        self._items = {}
+        self._max = max_entries
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _digest(token):
+        return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+    def revoke(self, token, exp, now=None):
+        now = time.time() if now is None else now
+        if not token or not token.isascii() or type(exp) is not int or exp <= now:
+            return
+        key = self._digest(token)
+        with self._lock:
+            self._prune_locked(now)
+            self._items[key] = exp
+
+    def is_revoked(self, token, now=None):
+        now = time.time() if now is None else now
+        key = self._digest(token)
+        with self._lock:
+            exp = self._items.get(key)
+            if exp is None:
+                return False
+            if exp <= now:
+                self._items.pop(key, None)
+                return False
+            return True
+
+    def _prune_locked(self, now):
+        if len(self._items) < self._max:
+            return
+        self._items = {k: v for k, v in self._items.items() if v > now}
+        over = len(self._items) - (self._max // 2)
+        if over > 0:
+            for k in sorted(self._items, key=self._items.__getitem__)[:over]:
+                del self._items[k]
+
+
+_revoked = RevocationStore()
+
+
 def _sign(payload, key):
     return b64e(hmac.new(key, payload.encode("utf-8"), hashlib.sha256).digest())
 
 
 def make_session(user, ttl, now=None):
     exp = int(now if now is not None else time.time()) + ttl
-    body = json.dumps({"u": user, "exp": exp, "v": _auth.get()["ver"]}, separators=(",", ":"))
+    body = json.dumps(
+        {"u": user, "exp": exp, "v": _auth.get()["ver"], "j": secrets.token_urlsafe(9)},
+        separators=(",", ":"),
+    )
     payload = b64e(body.encode("utf-8"))
     return payload + "." + _sign(payload, _secret.get())
 
 
-def session_user(token):
-    """会话有效返回用户名，否则返回 None。配置文件不可用时抛出异常交由上层返回 500。"""
+def _session_info(token):
+    """校验会话并返回 (用户名, 过期时间戳)，无效返回 None；配置文件不可用时抛异常交上层 500。"""
     a, key = _auth.get(), _secret.get()
-    if not token or token.count(".") != 1:
+    if not isinstance(token, str) or len(token) > COOKIE_MAX_LEN or not _TOKEN_RE.fullmatch(token):
         return None
     payload, sig = token.split(".")
-    if not hmac.compare_digest(sig.encode("utf-8"), _sign(payload, key).encode("utf-8")):
+    if not hmac.compare_digest(sig.encode("ascii"), _sign(payload, key).encode("ascii")):
         return None
     try:
         data = json.loads(b64d(payload))
-        if not isinstance(data, dict) or int(data.get("exp", 0)) <= time.time():
-            return None
     except (ValueError, TypeError, UnicodeError, OverflowError):
         return None
-    if data.get("u") != a["user"] or data.get("v") != a["ver"]:
+    if type(data) is not dict:
         return None
-    return a["user"]
+    exp = data.get("exp")
+    u = data.get("u")
+    v = data.get("v")
+    if type(exp) is not int or exp <= time.time():
+        return None
+    if type(u) is not str or type(v) is not str:
+        return None
+    ok_user = hmac.compare_digest(u.encode("utf-8"), a["user"].encode("utf-8"))
+    ok_ver = hmac.compare_digest(v.encode("utf-8"), a["ver"].encode("utf-8"))
+    if not (ok_user and ok_ver):
+        return None
+    if _revoked.is_revoked(token):
+        return None
+    return a["user"], exp
+
+
+def session_user(token):
+    """会话有效返回用户名，否则返回 None。配置文件不可用时抛出异常交由上层返回 500。"""
+    info = _session_info(token)
+    return info[0] if info else None
 
 
 COOKIE_TRIES, COOKIE_MAX_LEN = 4, 512
@@ -225,6 +435,10 @@ class Limiter:
         if over > 0:
             for ip in sorted(self.fails, key=lambda k: self.fails[k][-1])[:over]:
                 del self.fails[ip]
+        if len(self.locked) > MAX_TRACKED_IPS:
+            drop = len(self.locked) - MAX_TRACKED_IPS // 2
+            for ip in sorted(self.locked, key=self.locked.__getitem__)[:drop]:
+                del self.locked[ip]
 
 
 limiter = Limiter()
@@ -245,10 +459,50 @@ def build_state(now=None):
 
 
 TZ = datetime.timezone(datetime.timedelta(hours=TZ_OFFSET_H))
-DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-CURSOR_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}):(\d{1,12})$")
+DAY_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+CURSOR_RE = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2}):([0-9]{1,12})$")
 LIVE_MAX = 1 << 20
 _day_sem = threading.BoundedSemaphore(4)  # 限制并发整日流式读取，保护 MemoryMax=64M
+
+
+def parse_day(raw):
+    """严格校验 ASCII YYYY-MM-DD 且为合法公历日期，非法返回 None。"""
+    if not isinstance(raw, str) or len(raw) != 10 or not DAY_RE.fullmatch(raw):
+        return None
+    try:
+        datetime.date.fromisoformat(raw)
+    except ValueError:
+        return None
+    return raw
+
+
+def parse_cursor(raw):
+    """严格校验 live 游标 YYYY-MM-DD:offset，非法返回 None。"""
+    if not isinstance(raw, str) or len(raw) > MAX_CURSOR_LEN:
+        return None
+    m = CURSOR_RE.fullmatch(raw)
+    if not m:
+        return None
+    d = parse_day(m.group(1))
+    if d is None:
+        return None
+    return d, int(m.group(2))
+
+
+def _safe_data_path(base_dir, filename):
+    """仅允许读取 base_dir 内无路径穿越且非点文件的目标，阻止符号链接越界。"""
+    if not filename or filename.startswith(".") or "/" in filename or "\\" in filename or "\x00" in filename:
+        return None
+    base_real = os.path.realpath(base_dir)
+    target_real = os.path.realpath(os.path.join(base_dir, filename))
+    try:
+        if os.path.commonpath([base_real, target_real]) != base_real:
+            return None
+    except ValueError:
+        return None
+    if target_real == base_real:
+        return None
+    return target_real
 
 
 def today_str(now=None):
@@ -256,24 +510,38 @@ def today_str(now=None):
 
 
 def _day_bytes(d):
-    plain = os.path.join(TRAFFIC_DIR, d + ".jsonl")
-    try:
-        with open(plain, "rb") as fh:
-            raw = fh.read()
-    except FileNotFoundError:
+    if parse_day(d) is None:
+        return b"", 0
+    plain = _safe_data_path(TRAFFIC_DIR, d + ".jsonl")
+    gz = _safe_data_path(TRAFFIC_DIR, d + ".jsonl.gz")
+    raw = None
+    if plain:
         try:
-            with gzip.open(plain + ".gz", "rb") as fh:
+            with open(plain, "rb") as fh:
+                raw = fh.read()
+        except FileNotFoundError:
+            raw = None
+    if raw is None and gz:
+        try:
+            with gzip.open(gz, "rb") as fh:
                 raw = fh.read()
         except FileNotFoundError:
             return b"", 0
+    if raw is None:
+        return b"", 0
     end = raw.rfind(b"\n") + 1
     return raw[:end], end
 
 
 def _day_slice(d, off, limit):
     """增量读取某天从字节偏移 off 起最多 limit 字节（仅完整行），用于实时轮询。"""
+    if parse_day(d) is None:
+        return b"", 0, 0
+    plain = _safe_data_path(TRAFFIC_DIR, d + ".jsonl")
     try:
-        with open(os.path.join(TRAFFIC_DIR, d + ".jsonl"), "rb") as fh:
+        if not plain:
+            raise FileNotFoundError
+        with open(plain, "rb") as fh:
             pos, end = os.fstat(fh.fileno()).st_size, 0
             while pos > 0:
                 start = max(0, pos - 65536)
@@ -299,8 +567,11 @@ def _join(lines_blob):
 
 
 def traffic_days():
+    path = _safe_data_path(TRAFFIC_DIR, "days.json")
+    if not path:
+        return b'{"updated":null,"days":{}}'
     try:
-        with open(os.path.join(TRAFFIC_DIR, "days.json"), "rb") as fh:
+        with open(path, "rb") as fh:
             return fh.read()
     except FileNotFoundError:
         return b'{"updated":null,"days":{}}'
@@ -312,13 +583,20 @@ def traffic_day(d, now=None):
 
 def stream_traffic_day(d, now=None, chunk_size=65536):
     """以 O(chunk_size) 恒定内存流式生成整日访问事件 JSON，兼容 .jsonl 与 .jsonl.gz。"""
-    plain = os.path.join(TRAFFIC_DIR, d + ".jsonl")
+    if parse_day(d) is None:
+        yield b'{"day":"","events":[],"cursor":null}'
+        return
+    plain = _safe_data_path(TRAFFIC_DIR, d + ".jsonl")
+    gz = _safe_data_path(TRAFFIC_DIR, d + ".jsonl.gz")
     fh = None
-    try:
-        fh = open(plain, "rb")
-    except FileNotFoundError:
+    if plain:
         try:
-            fh = gzip.open(plain + ".gz", "rb")
+            fh = open(plain, "rb")
+        except FileNotFoundError:
+            fh = None
+    if fh is None and gz:
+        try:
+            fh = gzip.open(gz, "rb")
         except FileNotFoundError:
             fh = None
     is_today = (d == today_str(now))
@@ -365,38 +643,38 @@ def stream_traffic_day(d, now=None, chunk_size=65536):
 def metrics_day(d):
     """将 metrics/<d>.jsonl 压为 [[t, cpu, mem, rx, tx, ld, ior, iow, sw, disk_pct], ...]，坏行自动跳过。"""
     pts = []
-    try:
-        with open(os.path.join(METRICS_DIR, d + ".jsonl"), encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                try:
-                    p = json.loads(line)
-                    row = [int(p["t"]), p.get("cpu"), p.get("mem")]
-                    if "ld" in p or "ior" in p or "iow" in p or "sw" in p or "disk_pct" in p:
-                        row += [p.get("rx"), p.get("tx"), p.get("ld"), p.get("ior"), p.get("iow"), p.get("sw")]
-                        if "disk_pct" in p:
-                            row.append(p["disk_pct"])
-                    elif "rx" in p or "tx" in p:
-                        row += [p.get("rx"), p.get("tx")]
-                    pts.append(row)
-                except (ValueError, KeyError, TypeError):
-                    continue
-    except FileNotFoundError:
-        pass
+    if parse_day(d) is None:
+        return json.dumps({"day": "", "points": pts}, separators=(",", ":")).encode()
+    path = _safe_data_path(METRICS_DIR, d + ".jsonl")
+    if path:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    try:
+                        p = json.loads(line)
+                        row = [int(p["t"]), p.get("cpu"), p.get("mem")]
+                        if "ld" in p or "ior" in p or "iow" in p or "sw" in p or "disk_pct" in p:
+                            row += [p.get("rx"), p.get("tx"), p.get("ld"), p.get("ior"), p.get("iow"), p.get("sw")]
+                            if "disk_pct" in p:
+                                row.append(p["disk_pct"])
+                        elif "rx" in p or "tx" in p:
+                            row += [p.get("rx"), p.get("tx")]
+                        pts.append(row)
+                    except (ValueError, KeyError, TypeError):
+                        continue
+        except FileNotFoundError:
+            pass
     return json.dumps({"day": d, "points": pts}, separators=(",", ":")).encode()
 
 
 def traffic_live(cursor, now=None):
     """增量读取 cursor（日期:字节偏移）之后的新访问事件；跨日读完后自动推进到次日开头。"""
     now = int(now if now is not None else time.time())
-    m = CURSOR_RE.match(cursor or "")
-    if not m:
+    parsed = parse_cursor(cursor or "")
+    if parsed is None:
         d, off = today_str(now), None
     else:
-        d, off = m.group(1), int(m.group(2))
-        try:
-            datetime.date.fromisoformat(d)
-        except ValueError:
-            d, off = today_str(now), None
+        d, off = parsed
     chunk, end, off = _day_slice(d, off, LIVE_MAX)
     cut = chunk.rfind(b"\n") + 1
     chunk = chunk[:cut]
@@ -418,22 +696,44 @@ class Handler(BaseHTTPRequestHandler):
     timeout = 10
 
     def log_request(self, code="-", size="-"):
-        path = self.path.split("?", 1)[0]
+        raw_path = getattr(self, "path", "") or ""
+        path = _safe_log_token(raw_path.split("?", 1)[0])
         if path == "/api/auth" and str(code) == "204":
             return
-        sys.stderr.write("%s %s %s\n" % (self.command, path, code))
+        cmd = _safe_log_token(getattr(self, "command", "-") or "-", 16)
+        sys.stderr.write("%s %s %s\n" % (cmd, path, code))
 
     def log_message(self, fmt, *args):
         pass
 
     def client_ip(self):
-        return (self.headers.get("X-Real-IP") or self.client_address[0]).strip()
+        return resolve_client_ip(self.client_address[0], self.headers.get("X-Real-IP"))
+
+    def _send_common_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        self.send_header("Vary", "Cookie, Accept-Encoding")
+        for k, v in API_SECURITY_HEADERS:
+            self.send_header(k, v)
+
+    def send_error(self, code, message=None, explain=None):
+        self.close_connection = True
+        raw = json.dumps({"ok": False, "error": "请求无效"}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self._send_common_headers()
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        if getattr(self, "command", None) != "HEAD":
+            self.wfile.write(raw)
 
     def send_json(self, code, body, cookie=None, extra=None):
         raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        self._send_common_headers()
         self.send_header("Content-Length", str(len(raw)))
         if cookie is not None:
             self.send_header("Set-Cookie", cookie)
@@ -450,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
             extra["Content-Encoding"] = "gzip"
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        self._send_common_headers()
         self.send_header("Content-Length", str(len(raw)))
         for k, v in extra.items():
             self.send_header(k, v)
@@ -464,7 +764,7 @@ class Handler(BaseHTTPRequestHandler):
         use_chunked = (self.request_version >= "HTTP/1.1")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
+        self._send_common_headers()
         if use_gzip:
             self.send_header("Content-Encoding", "gzip")
         if use_chunked:
@@ -497,7 +797,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_empty(self, code):
         self.send_response(code)
-        self.send_header("Cache-Control", "no-store")
+        self._send_common_headers()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -508,14 +808,91 @@ class Handler(BaseHTTPRequestHandler):
                 return user
         return None
 
+    def check_request_limits(self):
+        if len(self.headers) > MAX_HEADER_COUNT:
+            self.close_connection = True
+            self.send_json(431, {"ok": False, "error": "请求头过多"})
+            return False
+        cookie_len = sum(len(v) for v in (self.headers.get_all("Cookie") or []))
+        if cookie_len > MAX_COOKIE_HEADER_LEN:
+            self.close_connection = True
+            self.send_json(431, {"ok": False, "error": "Cookie 过长"})
+            return False
+        if len(self.path) > MAX_URL_LEN:
+            self.send_json(414, {"ok": False, "error": "请求地址过长"})
+            return False
+        host_vals = self.headers.get_all("Host") or []
+        if len(host_vals) > 1 or (host_vals and _normalize_host(host_vals[0]) is None):
+            self.close_connection = True
+            self.send_json(400, {"ok": False, "error": "Host 头无效"})
+            return False
+        return True
+
+    def check_same_origin(self, state_changing=True):
+        """校验 Sec-Fetch-Site / Origin / Referer 与 Host 同源，拦截跨站请求。"""
+        host = self.headers.get("Host")
+        sfs = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        origin_present = "Origin" in self.headers
+        origin = self.headers.get("Origin")
+        referer_present = "Referer" in self.headers
+        referer = self.headers.get("Referer")
+
+        if state_changing:
+            if sfs and sfs not in ("same-origin", "none"):
+                return False
+            if origin_present:
+                return _origin_matches_host(origin, host, allow_path=False)
+            if referer_present:
+                return _origin_matches_host(referer, host, allow_path=True)
+            return True
+
+        mode = (self.headers.get("Sec-Fetch-Mode") or "").strip().lower()
+        if sfs == "cross-site" and mode != "navigate":
+            return False
+        if origin_present and not _origin_matches_host(origin, host, allow_path=False):
+            return False
+        return True
+
+    def read_body_checked(self, limit=MAX_BODY):
+        if "Transfer-Encoding" in self.headers:
+            return None, 411, "不支持分块请求体"
+        cl_vals = self.headers.get_all("Content-Length") or []
+        if len(cl_vals) > 1:
+            return None, 400, "重复的 Content-Length"
+        if not cl_vals:
+            return b"", None, None
+        raw_len = cl_vals[0].strip()
+        if not _CONTENT_LENGTH_RE.fullmatch(raw_len):
+            return None, 400, "Content-Length 格式不对"
+        n = int(raw_len)
+        if n > limit:
+            return None, 413, "请求体过大"
+        data = self.rfile.read(n) if n else b""
+        if len(data) != n:
+            return None, 400, "请求体不完整"
+        return data, None, None
+
     def read_body(self, limit=MAX_BODY):
+        data, err_code, _ = self.read_body_checked(limit=limit)
+        return data if err_code is None else None
+
+    def parse_query(self, path):
+        qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+        if not qs:
+            return {}, None
         try:
-            n = int(self.headers.get("Content-Length") or 0)
+            parsed = parse_qs(qs, keep_blank_values=True, max_num_fields=MAX_QUERY_FIELDS)
         except ValueError:
-            return None
-        if n < 0 or n > limit:
-            return None
-        return self.rfile.read(n)
+            return None, "查询参数过多"
+        allowed = ALLOWED_QUERY_KEYS.get(path, frozenset())
+        out = {}
+        for k, vals in parsed.items():
+            if k not in allowed:
+                return None, "包含不允许的查询参数"
+            if len(vals) != 1:
+                return None, "查询参数不能重复"
+            out[k] = vals[0]
+        return out, None
 
     def route(self):
         return self.path.split("?", 1)[0]
@@ -524,16 +901,15 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("配置文件不可用：%s\n" % type(e).__name__)
         return self.send_json(500, {"ok": False, "error": "服务端配置不完整"})
 
-    def traffic(self, path):
+    def traffic(self, path, q):
         if not self.current_user():
             return self.send_json(401, {"ok": False, "error": "未登录"})
-        q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
         if path == "/api/traffic/days":
             return self.send_raw_json(traffic_days())
         if path == "/api/traffic/day":
-            d = (q.get("d") or [""])[0]
-            if not DAY_RE.match(d):
-                return self.send_json(400, {"ok": False, "error": "d 要写成 YYYY-MM-DD"})
+            d = parse_day(q.get("d", ""))
+            if d is None:
+                return self.send_json(400, {"ok": False, "error": "d 要写成有效的 YYYY-MM-DD"})
             if not _day_sem.acquire(timeout=2.0):
                 return self.send_json(503, {"ok": False, "error": "历史流水读取繁忙，请稍后重试"}, extra={"Retry-After": "2"})
             try:
@@ -541,68 +917,141 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 _day_sem.release()
         if path == "/api/metrics/day":
-            d = (q.get("d") or [""])[0]
-            if not DAY_RE.match(d):
-                return self.send_json(400, {"ok": False, "error": "d 要写成 YYYY-MM-DD"})
+            d = parse_day(q.get("d", ""))
+            if d is None:
+                return self.send_json(400, {"ok": False, "error": "d 要写成有效的 YYYY-MM-DD"})
             return self.send_raw_json(metrics_day(d))
-        return self.send_raw_json(traffic_live((q.get("cursor") or [""])[0]))
+        cursor = q.get("cursor", "")
+        if cursor and parse_cursor(cursor) is None:
+            return self.send_json(400, {"ok": False, "error": "cursor 格式不对"})
+        return self.send_raw_json(traffic_live(cursor))
+
+    def _reject_body_on_get(self):
+        if "Transfer-Encoding" in self.headers:
+            self.close_connection = True
+            self.send_json(400, {"ok": False, "error": "GET 请求不允许携带请求体"})
+            return True
+        cl_vals = self.headers.get_all("Content-Length") or []
+        if len(cl_vals) > 1:
+            self.close_connection = True
+            self.send_json(400, {"ok": False, "error": "重复的 Content-Length"})
+            return True
+        if cl_vals:
+            raw_len = cl_vals[0].strip()
+            if not _CONTENT_LENGTH_RE.fullmatch(raw_len) or int(raw_len) > 0:
+                self.close_connection = True
+                self.send_json(400, {"ok": False, "error": "GET 请求不允许携带请求体"})
+                return True
+        return False
 
     def do_GET(self):
+        if not self.check_request_limits() or self._reject_body_on_get():
+            return
+        if not self.check_same_origin(state_changing=False):
+            return self.send_json(403, {"ok": False, "error": "跨站请求已拒绝"})
         path = self.route()
         try:
+            if path in POST_ROUTES:
+                return self.send_json(405, {"ok": False, "error": "只接受 POST"}, extra={"Allow": "POST"})
+            if path not in GET_ROUTES:
+                return self.send_json(404, {"ok": False, "error": "not found"})
+            q, q_err = self.parse_query(path)
+            if q_err is not None:
+                return self.send_json(400, {"ok": False, "error": q_err})
             if path == "/api/auth":
                 return self.send_empty(204 if self.current_user() else 401)
             if path == "/api/state":
                 if not self.current_user():
                     return self.send_json(401, {"ok": False, "error": "未登录"})
                 return self.send_json(200, build_state())
-            if path in ("/api/traffic/days", "/api/traffic/day", "/api/traffic/live", "/api/metrics/day"):
-                return self.traffic(path)
-            if path in ("/api/login", "/api/logout"):
-                return self.send_json(405, {"ok": False, "error": "只接受 POST"}, extra={"Allow": "POST"})
-            return self.send_json(404, {"ok": False, "error": "not found"})
+            return self.traffic(path, q)
         except Exception as e:
             return self.config_error(e)
 
     do_HEAD = do_GET
 
     def do_POST(self):
-        path = self.route()
-        body = self.read_body(limit=MAX_BODY)
-        if body is None:
+        if not self.check_request_limits():
+            return
+        body, err_code, err_msg = self.read_body_checked(limit=MAX_BODY)
+        if err_code is not None:
             self.close_connection = True
-            return self.send_json(413, {"ok": False, "error": "请求太大或格式不对"})
-        origin = self.headers.get("Origin")
-        host = self.headers.get("Host")
-        if origin and (not host or origin not in ("https://" + host, "http://" + host)):
+            return self.send_json(err_code, {"ok": False, "error": err_msg})
+        if not self.check_same_origin(state_changing=True):
             return self.send_json(403, {"ok": False, "error": "跨站请求已拒绝"})
+        path = self.route()
         try:
             if path == "/api/login":
                 return self.login(body)
             if path == "/api/logout":
-                return self.send_json(200, {"ok": True}, cookie=self.cookie("", 0))
-            if path in ("/api/auth", "/api/state", "/api/traffic/days", "/api/traffic/day", "/api/traffic/live", "/api/metrics/day"):
+                return self.logout(body)
+            if path in GET_ROUTES:
                 return self.send_json(405, {"ok": False, "error": "只接受 GET"}, extra={"Allow": "GET"})
             return self.send_json(404, {"ok": False, "error": "not found"})
         except Exception as e:
             return self.config_error(e)
 
+    def _method_not_allowed(self):
+        if not self.check_request_limits():
+            return
+        path = self.route()
+        if path in GET_ROUTES:
+            return self.send_json(405, {"ok": False, "error": "只接受 GET"}, extra={"Allow": "GET, HEAD"})
+        if path in POST_ROUTES:
+            return self.send_json(405, {"ok": False, "error": "只接受 POST"}, extra={"Allow": "POST"})
+        return self.send_json(404, {"ok": False, "error": "not found"})
+
+    do_PUT = _method_not_allowed
+    do_DELETE = _method_not_allowed
+    do_PATCH = _method_not_allowed
+    do_OPTIONS = _method_not_allowed
+    do_TRACE = _method_not_allowed
+    do_CONNECT = _method_not_allowed
+
     def cookie(self, value, max_age):
         c = "%s=%s; Path=/; HttpOnly; Secure; SameSite=Lax" % (COOKIE, value)
         if max_age is not None:
             c += "; Max-Age=%d" % max_age
+            if max_age == 0:
+                c += "; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
         return c
+
+    def logout(self, body):
+        if body:
+            if not _is_json_content_type(self.headers.get("Content-Type")):
+                return self.send_json(415, {"ok": False, "error": "只接受 application/json"})
+            try:
+                req = json.loads(body.decode("utf-8"))
+            except (ValueError, UnicodeError):
+                return self.send_json(400, {"ok": False, "error": "请求格式不对"})
+            if type(req) is not dict or req:
+                return self.send_json(400, {"ok": False, "error": "请求格式不对"})
+        for token in cookie_values(self.headers.get("Cookie")):
+            info = _session_info(token)
+            if info:
+                _revoked.revoke(token, info[1])
+        return self.send_json(200, {"ok": True}, cookie=self.cookie("", 0))
 
     def login(self, body):
         ip = self.client_ip()
+        if not _is_json_content_type(self.headers.get("Content-Type")):
+            return self.send_json(415, {"ok": False, "error": "只接受 application/json"})
         try:
-            req = json.loads(body.decode("utf-8") or "{}")
-            user, password = req.get("user"), req.get("password")
-            remember = bool(req.get("remember"))
-        except (ValueError, UnicodeError, AttributeError):
+            req = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeError):
             return self.send_json(400, {"ok": False, "error": "请求格式不对"})
-        if not isinstance(user, str) or not isinstance(password, str) or not user or not password:
+        if type(req) is not dict or not set(req).issubset(LOGIN_ALLOWED_FIELDS):
+            return self.send_json(400, {"ok": False, "error": "请求格式不对"})
+        user, password = req.get("user"), req.get("password")
+        remember_raw = req.get("remember", False)
+        if type(remember_raw) is not bool:
+            return self.send_json(400, {"ok": False, "error": "remember 必须是布尔值"})
+        if type(user) is not str or type(password) is not str or not user or not password:
             return self.send_json(400, {"ok": False, "error": "请填写账号和密码"})
+        if (len(user) > MAX_USER_LEN or len(password) > MAX_PASSWORD_LEN
+                or any(ord(c) < 32 or ord(c) == 127 for c in user) or "\x00" in password):
+            return self.send_json(400, {"ok": False, "error": "账号或密码格式不对"})
+        remember = remember_raw
         wait = limiter.begin(ip)
         if wait:
             return self.locked(wait)
