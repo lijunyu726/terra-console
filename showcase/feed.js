@@ -1,12 +1,12 @@
 // 公开展示包专用数据源：完全离线接入同目录 ./scenarios.js 导出的 createDemoFeed，不请求任何 /api/ 接口。
-// 登录态仅在 sessionStorage 写入无敏感信息的局部标记，绝不保存输入的口令或写入持久化凭据。
+// 体验态仅在 sessionStorage 写入无敏感信息的局部标记，无需账号口令，不写入持久化凭据。
 import { createDemoFeed } from './scenarios.js';
 import { PLACE } from './sites.js';
 
 export const HOST = { name: '公开演示节点', short: '演示' };
 
-// 纯公开展示参数，无任何真实权限，不是生产账号或真实口令
-export const DEMO_LOGIN = Object.freeze({ user: 'demo', password: 'terra' });
+// 公开展示包无需登录凭据，保持与生产 web/feed.js 一致的 null 声明
+export const DEMO_LOGIN = null;
 export const DEMO_SESSION_KEY = 'terra_demo_session';
 
 const OFF = PLACE.tzOff;
@@ -107,15 +107,14 @@ export async function boot() {
   return load(f);
 }
 
-export async function login(user, password) {
-  const u = String(user ?? '').trim();
-  const p = String(password ?? '');
-  if (u === DEMO_LOGIN.user && p === DEMO_LOGIN.password) {
-    unlocked = true;
-    writeSessionFlag(true);
-    return { ok: true, status: 200 };
-  }
-  return { ok: false, status: 401, error: `公开体验账号为 ${DEMO_LOGIN.user}，演示口令为 ${DEMO_LOGIN.password}` };
+export async function enterDemo() {
+  unlocked = true;
+  writeSessionFlag(true);
+  return { ok: true, status: 200 };
+}
+
+export async function login() {
+  return enterDemo();
 }
 
 export async function logout() {

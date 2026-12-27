@@ -1,83 +1,32 @@
-/* 公开展示包附加样式：延续原版暖白排印、严格 0px 直角、无阴影无磨砂盒，兼容深空/水墨双主题与移动端适配 */
+/* 公开展示包附加样式：极简星空序幕，延续暖白排印、严格 0px 直角、无阴影无磨砂盒，兼容深空/水墨双主题与移动端适配 */
 
 .demo-lock .demo-brief {
-  padding: 13px 0 14px;
+  padding: 18px 0 20px;
   border-bottom: 1px solid var(--lk-line);
 }
 
-.demo-lock .demo-creds {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.demo-lock .demo-cred {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.demo-lock .demo-cred span {
-  font: 500 10px/1.3 var(--head);
-  letter-spacing: .22em;
-  color: var(--dim);
-}
-
-.demo-lock .demo-cred code {
-  font: 400 15px/1.3 var(--mono);
+.demo-lock .demo-lead {
+  font: 400 13.5px/1.65 var(--sans);
   letter-spacing: .06em;
   color: var(--lk-hi);
 }
 
 .demo-lock .demo-note {
-  margin-top: 10px;
-  font: 400 10.5px/1.55 var(--sans);
+  margin-top: 8px;
+  font: 400 11px/1.6 var(--sans);
   letter-spacing: .08em;
   color: var(--dim);
 }
 
 .demo-lock .go.demo-quick {
-  margin-top: 16px;
+  margin-top: 22px;
   padding: 0 0 0 .32em;
   letter-spacing: .32em;
-  background: color-mix(in srgb, var(--lk-hi) 12%, transparent);
+  background: color-mix(in srgb, var(--lk-hi) 10%, transparent);
 }
 
-.demo-lock .demo-sep {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 18px 0 4px;
-  font: 400 10px/1 var(--sans);
-  letter-spacing: .2em;
-  color: var(--faint);
-}
-
-.demo-lock .demo-sep::before,
-.demo-lock .demo-sep::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--lk-line);
-  opacity: .55;
-}
-
-.demo-lock .fld input::placeholder {
-  color: var(--faint);
-  opacity: .72;
-  letter-spacing: .06em;
-}
-
-.demo-lock .go.demo-manual {
-  margin-top: 16px;
-  border-color: var(--lk-line);
-  background: transparent;
-  color: var(--ink);
-}
-
-.demo-lock .go.demo-manual:hover,
-.demo-lock .go.demo-manual:focus-visible {
-  border-color: var(--lk-hi);
+.demo-lock .go.demo-quick:hover,
+.demo-lock .go.demo-quick:focus-visible {
   background: var(--lk-hi);
   color: var(--bg);
 }
@@ -114,16 +63,11 @@ body.ambient .demo-tag {
 @media (max-width: 760px) {
   .vault {
     place-items: start center;
-    padding: max(9vh, env(safe-area-inset-top) + 20px) 18px max(24px, env(safe-area-inset-bottom));
-    overflow-y: auto;
+    padding: max(22vh, env(safe-area-inset-top) + 48px) 22px max(24px, env(safe-area-inset-bottom));
   }
 
   .demo-lock {
     width: min(300px, 100%);
-  }
-
-  .demo-lock .fld {
-    height: 46px;
   }
 
   .mast .ttl .demo-tag {

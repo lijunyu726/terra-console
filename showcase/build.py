@@ -70,19 +70,12 @@ SHOWCASE_OVERLAYS: tuple[tuple[str, str], ...] = (
 
 DEMO_VAULT_HTML = """<div class="vault" id="vault" hidden>
   <form class="lock demo-lock" id="lock" autocomplete="off" novalidate hidden>
-    <div class="lh"><h3>公开演示</h3><span>Terra · 合成数据</span></div>
+    <div class="lh"><h3>Terra</h3><span>公开演示</span></div>
     <div class="demo-brief">
-      <div class="demo-creds" aria-label="公开体验参数">
-        <div class="demo-cred"><span>体验账号</span><code>demo</code></div>
-        <div class="demo-cred"><span>演示口令</span><code>terra</code></div>
-      </div>
-      <p class="demo-note">全部为离线合成演示数据 · 纯展示参数，无真实权限</p>
+      <p class="demo-lead">实时三维数字地球与双主题运维面板体验</p>
+      <p class="demo-note">30 天离线合成数据 · 不含真实服务器信息，无需账号</p>
     </div>
-    <button type="button" class="go demo-quick" id="demo-enter" data-demo-quick>一键体验</button>
-    <p class="demo-sep" aria-hidden="true"><span>或手动输入</span></p>
-    <label class="fld"><span>账号</span><input name="username" type="text" placeholder="demo" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
-    <label class="fld pw"><span>口令</span><input name="password" type="password" placeholder="terra" autocomplete="off" required><button type="button" class="eye" aria-pressed="false" aria-label="显示口令">显示</button></label>
-    <button type="submit" class="go demo-manual">登录</button>
+    <button type="submit" class="go demo-quick" id="demo-enter" data-demo-quick>进入体验</button>
     <p class="lst" id="lst" role="status" aria-live="polite" hidden><span></span></p>
   </form>
 </div>"""
@@ -169,9 +162,11 @@ def verify_dist(dist_dir: Path) -> None:
     index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
     if 'href="terra-favicon.png?v=1"' not in index_html:
         raise RuntimeError("产物 index.html 未保留原版透明图标 terra-favicon.png?v=1")
-    for token in ("demo", "terra", "一键体验", "演示数据"):
+    for token in ("公开演示", "进入体验", "演示数据"):
         if token not in index_html:
             raise RuntimeError(f"产物 index.html 缺少预期内容：{token}")
+    if re.search(r"<input\b", index_html, flags=re.IGNORECASE):
+        raise RuntimeError("产物 index.html 不应包含登录输入框，应保持极简一键进入体验")
 
     # CSP 约束校验：script-src 'self'，禁止内联脚本与 on*= 事件属性
     inline_scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", index_html, flags=re.IGNORECASE)

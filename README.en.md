@@ -8,7 +8,7 @@
 
 > **Self-hosted production vs. static showcase**:
 > - **Self-hosted (`web/` + `server/`)** reads only your real server data and has no built-in demo fallback, synthetic generator or default password. A valid session is required to read site status, traffic, and historical metrics.
-> - **Offline showcase (`showcase/`)** is a strictly isolated static bundle built from deterministic synthetic data (`showcase/scenarios.js`) with zero `/api/` or external network requests. Its one-click preview credentials (`demo` / `terra`) apply **only to the offline showcase** and are never valid or intended for self-hosted production deployments.
+> - **Offline showcase (`showcase/`)** is a strictly isolated static bundle built from deterministic synthetic data (`showcase/scenarios.js`) with zero `/api/` or external network requests. Visitors enter directly from its minimal starfield intro screen with one click—no credentials required and no access to any real host.
 
 The dashboard UI is currently in Simplified Chinese. Preview media in `docs/media/` was recorded with local synthetic streams and contains no real host data.
 
@@ -32,7 +32,7 @@ python3 showcase/build.py
 python3 -m http.server -d showcase/dist 8898 --bind 127.0.0.1
 ```
 
-Open `http://127.0.0.1:8898/` and use the one-click preview button or enter `demo` / `terra` (demo-only parameters; no real privileges). See [showcase/README.md](showcase/README.md) for isolation rules and static Nginx hosting templates.
+Open `http://127.0.0.1:8898/` and click **进入体验** (or press `Enter`) on the minimal starfield intro screen to launch the offline demo directly without any credentials. See [showcase/README.md](showcase/README.md) for isolation rules and static Nginx hosting templates.
 
 ## Install
 

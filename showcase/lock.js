@@ -1,6 +1,6 @@
-// 公开展示包星空登录栏：沿用原版星空背景与光缝对开动效，支持「一键体验」直接进入与手输 demo / terra 进入。
-// 绝不将输入口令写入 sessionStorage、localStorage、Cookie 或保留在已解锁 DOM 中。
-import { DEMO_LOGIN, login } from './feed.js';
+// 公开展示包极简星空序幕：沿用原版星空背景与光缝对开动效，点击「进入体验」或按 Enter 直接进入。
+// 无账号口令表单，不在浏览器中保存任何凭据。
+import { enterDemo } from './feed.js';
 
 const SCRAMBLE = '0123456789.·abcdefx';
 
@@ -24,14 +24,9 @@ const SPLIT_MS = 900;
 
 export function createLock(form, status, { onOk, onVerified, targets }) {
   const vault = form.closest('.vault');
-  const user = form.querySelector('[name=username]');
-  const pass = form.querySelector('[name=password]');
-  const go = form.querySelector('button[type=submit]');
-  const quick = form.querySelector('[data-demo-quick]');
+  const quick = form.querySelector('[data-demo-quick]') || form.querySelector('button[type=submit]');
   const say = status.querySelector('span');
-  const eye = form.querySelector('.eye');
-  const goText = go ? go.textContent : '登录';
-  const quickText = quick ? quick.textContent : '一键体验';
+  const quickText = quick ? quick.textContent : '进入体验';
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let busy = false;
 
@@ -44,39 +39,10 @@ export function createLock(form, status, { onOk, onVerified, targets }) {
   function setBusy(on, label = '') {
     busy = on;
     form.classList.toggle('busy', on);
-    if (go) go.disabled = on;
-    if (quick) quick.disabled = on;
-    if (eye) eye.disabled = on;
-    if (on && label) {
-      if (quick && label === '正在进入…') quick.textContent = label;
-      else if (go) go.textContent = label;
-    } else {
-      if (go) go.textContent = goText;
-      if (quick) quick.textContent = quickText;
+    if (quick) {
+      quick.disabled = on;
+      quick.textContent = on && label ? label : quickText;
     }
-  }
-
-  function reveal(on) {
-    if (!pass || !eye) return;
-    pass.type = on ? 'text' : 'password';
-    eye.textContent = on ? '隐藏' : '显示';
-    eye.setAttribute('aria-pressed', String(on));
-    eye.setAttribute('aria-label', on ? '隐藏口令' : '显示口令');
-  }
-
-  if (eye && pass) {
-    eye.addEventListener('click', () => {
-      reveal(pass.type === 'password');
-      pass.focus();
-      pass.setSelectionRange(pass.value.length, pass.value.length);
-    });
-    eye.addEventListener('mousedown', e => e.preventDefault());
-  }
-
-  function shake() {
-    form.classList.remove('no');
-    void form.offsetWidth;
-    form.classList.add('no');
   }
 
   function split() {
@@ -85,10 +51,6 @@ export function createLock(form, status, { onOk, onVerified, targets }) {
     const half = clip => {
       const c = form.cloneNode(true);
       c.removeAttribute('id');
-      for (const inp of c.querySelectorAll('input')) {
-        inp.removeAttribute('id');
-        if (inp.name === 'password') inp.value = '';
-      }
       for (const btn of c.querySelectorAll('[id]')) btn.removeAttribute('id');
       c.classList.add('half');
       Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', clipPath: clip });
@@ -106,14 +68,12 @@ export function createLock(form, status, { onOk, onVerified, targets }) {
     to(R, (t.right ?? innerWidth + r.width) - (r.left + r.width * 0.75)).onfinish = () => vault.remove();
   }
 
-  async function enter(u, p, mode) {
+  async function enter() {
     if (busy) return;
-    reveal(false);
-    setBusy(true, mode === 'quick' ? '正在进入…' : '正在验证…');
+    setBusy(true, '正在进入…');
     set('', '');
-    const r = await login(u, p, false);
+    const r = await enterDemo();
     if (r.ok) {
-      if (pass) pass.value = '';
       onVerified?.();
       document.activeElement?.blur();
       set('ok', '已进入公开演示');
@@ -121,39 +81,17 @@ export function createLock(form, status, { onOk, onVerified, targets }) {
       return;
     }
     setBusy(false);
-    if (pass) pass.value = '';
-    set('bad', r.error || `公开体验账号为 ${DEMO_LOGIN.user}，演示口令为 ${DEMO_LOGIN.password}`);
-    pass?.focus();
-    shake();
-  }
-
-  if (quick) {
-    quick.addEventListener('click', () => {
-      if (pass) pass.value = '';
-      enter(DEMO_LOGIN.user, DEMO_LOGIN.password, 'quick');
-    });
+    set('bad', '无法启动演示，请刷新重试');
   }
 
   form.addEventListener('submit', e => {
     e.preventDefault();
-    if (busy) return;
-    const u = user ? user.value.trim() : '';
-    const p = pass ? pass.value : '';
-    if (!u) { set('bad', '请填写公开体验账号 demo'); user?.focus(); shake(); return; }
-    if (!p) { set('bad', '请填写公开演示口令 terra'); pass?.focus(); shake(); return; }
-    enter(u, p, 'manual');
+    enter();
   });
-
-  for (const x of [user, pass].filter(Boolean)) {
-    x.addEventListener('input', () => {
-      form.classList.remove('no');
-      if (status.classList.contains('bad')) set('', '');
-    });
-  }
 
   vault.hidden = false;
   form.hidden = false;
   set('', '');
-  (quick || user)?.focus();
+  quick?.focus();
   return { stop() {} };
 }

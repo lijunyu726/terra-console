@@ -1,6 +1,6 @@
 // node showcase/tests/demo-browser.mjs —— 公开展示包离线构建、Nginx 配置边界与合成浏览器端到端验收
-// 阻断全部外部域名请求与 /api/ 请求并严格断言为 0；验证一键体验、手输登录、错误口令、退出、
-// sessionStorage 仅存局部标记且绝不保存口令、透明图标、深空/水墨双主题及手机端适配。
+// 阻断全部外部域名请求与 /api/ 请求并严格断言为 0；验证极简星空序幕（无登录输入框）、点击与回车「进入体验」、
+// 退出回到序幕、sessionStorage 仅存局部标记且无凭据/Cookie、透明图标、深空/水墨双主题及手机端适配。
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -156,7 +156,7 @@ async function readStorageAudit(page) {
 }
 
 try {
-  // ───────── 4. 桌面场景 A：星空登录页、错口令、一键体验、刷新保态、双主题、透明图标、退出 ─────────
+  // ───────── 4. 桌面场景 A：极简星空序幕（零输入框）、点击进入体验、刷新保态、双主题、透明图标、退出 ─────────
   const deskCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await attachGuards(deskCtx);
   const page = await deskCtx.newPage();
@@ -169,16 +169,17 @@ try {
     const icon = document.querySelector('link[rel="icon"]');
     const lockText = document.getElementById('lock')?.textContent || '';
     const quick = document.getElementById('demo-enter');
+    const inputs = document.querySelectorAll('#lock input').length;
     return {
       iconHref: icon?.getAttribute('href'),
-      hasDemo: lockText.includes('demo'),
-      hasTerra: lockText.includes('terra'),
-      hasSyntheticNote: lockText.includes('合成'),
-      quickVisible: !!quick && quick.offsetParent !== null && quick.textContent?.trim() === '一键体验',
+      hasTitle: lockText.includes('Terra') && lockText.includes('公开演示'),
+      hasSyntheticNote: lockText.includes('合成数据') && lockText.includes('无需账号'),
+      quickVisible: !!quick && quick.offsetParent !== null && quick.textContent?.trim() === '进入体验',
+      noInputs: inputs === 0,
       lockedClass: document.documentElement.classList.contains('locked'),
     };
   });
-  check('星空登录页保留原版透明图标并以暖白简洁排印展示 demo / terra 与一键体验', loginView.iconHref === 'terra-favicon.png?v=1' && loginView.hasDemo && loginView.hasTerra && loginView.hasSyntheticNote && loginView.quickVisible && loginView.lockedClass, JSON.stringify(loginView));
+  check('极简星空序幕保留原版透明图标、无账号口令输入框并展示进入体验', loginView.iconHref === 'terra-favicon.png?v=1' && loginView.hasTitle && loginView.hasSyntheticNote && loginView.quickVisible && loginView.noInputs && loginView.lockedClass, JSON.stringify(loginView));
 
   // 校验透明图标 PNG 本身能 200 加载且具备透明通道（尺寸正常）
   const iconOk = await page.evaluate(async () => {
@@ -189,20 +190,7 @@ try {
   });
   check('原版透明图标 terra-favicon.png 离线加载成功', iconOk);
 
-  // 错口令校验：拒绝进入、清空密码、不写 sessionStorage
-  await page.fill('input[name="username"]', 'demo');
-  await page.fill('input[name="password"]', 'wrong-pass');
-  await page.click('button[type="submit"]');
-  await page.waitForTimeout(150);
-  const wrongAudit = await readStorageAudit(page);
-  const wrongState = await page.evaluate(() => ({
-    passVal: document.querySelector('input[name="password"]')?.value,
-    lst: document.getElementById('lst')?.textContent?.trim(),
-    stillLocked: document.documentElement.classList.contains('locked'),
-  }));
-  check('错误口令被拒绝、密码框清空且不写入任何存储', wrongState.stillLocked && wrongState.passVal === '' && wrongState.lst.includes('demo') && !wrongAudit.ss.terra_demo_session && !wrongAudit.hasPasswordLeak, JSON.stringify({ wrongState, wrongAudit }));
-
-  // 点击「一键体验」直接进入
+  // 点击「进入体验」直接进入
   await page.click('#demo-enter');
   await page.waitForFunction(() => !document.documentElement.classList.contains('locked') && !document.documentElement.classList.contains('opening'), { timeout: 15000 });
   await page.waitForTimeout(400);
@@ -219,18 +207,20 @@ try {
     rigLen: document.getElementById('rig')?.textContent?.trim().length || 0,
     overflow: document.documentElement.scrollWidth > window.innerWidth,
   }));
-  check('点击一键体验直接进入地球并明确标注演示数据', unlockedView.badgeVisible && unlockedView.boardLen > 0 && unlockedView.rigLen > 0 && !unlockedView.overflow, JSON.stringify(unlockedView));
-  check('sessionStorage 仅保存局部标记且绝不保存输入口令', afterQuick.ss.terra_demo_session === '1' && Object.keys(afterQuick.ss).length === 1 && !afterQuick.hasPasswordLeak && afterQuick.cookie === '', JSON.stringify(afterQuick));
+  check('点击进入体验直接进入地球并明确标注演示数据', unlockedView.badgeVisible && unlockedView.boardLen > 0 && unlockedView.rigLen > 0 && !unlockedView.overflow, JSON.stringify(unlockedView));
+  check('sessionStorage 仅保存局部标记且无任何凭据或 Cookie', afterQuick.ss.terra_demo_session === '1' && Object.keys(afterQuick.ss).length === 1 && !afterQuick.hasPasswordLeak && afterQuick.cookie === '', JSON.stringify(afterQuick));
 
   // 刷新页面：凭 sessionStorage 局部标记保持已进入状态，不重新锁屏
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__globe?.ctrl && !document.documentElement.classList.contains('locked'), { timeout: 15000 });
   check('同标签页刷新后凭 sessionStorage 局部标记保持进入状态', !(await page.locator('#lock').isVisible()));
 
-  // 控制中心 + 双主题切换（深空 <-> 水墨）+ 隐私模式
+  // 控制中心 + 双主题切换（深空 <-> 水墨）
   await page.keyboard.press('.');
   await page.waitForTimeout(260);
   check('打开控制中心正常', await page.locator('#ctrl-pop').isVisible());
+  const ctrlBlur = await page.locator('#ctrl-pop').evaluate(el => getComputedStyle(el).backdropFilter);
+  check('控制中心保持纯半透明零 backdrop-filter', ctrlBlur === 'none', ctrlBlur);
   await page.keyboard.press('2');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'ink', { timeout: 3000 });
   check('切换水墨主题正常', (await page.evaluate(() => document.documentElement.dataset.style)) === 'ink');
@@ -238,26 +228,18 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.style === 'deep', { timeout: 3000 });
   check('切换回深空主题正常', (await page.evaluate(() => document.documentElement.dataset.style)) === 'deep');
 
-  // 退出登录 -> 清除 sessionStorage 局部标记并回到星空登录页
+  // 退出 -> 清除 sessionStorage 局部标记并回到星空序幕
   await page.click('#out');
   await page.locator('#lock').waitFor({ state: 'visible', timeout: 10000 });
   const afterOut = await readStorageAudit(page);
-  check('点击退出登录清除 sessionStorage 局部标记并回到星空登录页', !afterOut.ss.terra_demo_session && !afterOut.hasPasswordLeak && (await page.evaluate(() => document.documentElement.classList.contains('locked'))), JSON.stringify(afterOut));
+  check('点击退出清除 sessionStorage 局部标记并回到星空序幕', !afterOut.ss.terra_demo_session && !afterOut.hasPasswordLeak && (await page.evaluate(() => document.documentElement.classList.contains('locked'))), JSON.stringify(afterOut));
 
-  // ───────── 5. 桌面场景 B：手输账号 demo + 口令 terra（含显示/隐藏切换）进入与退出 ─────────
-  await page.fill('input[name="username"]', 'demo');
-  await page.fill('input[name="password"]', 'terra');
-  await page.click('.lock .eye');
-  const eyeShown = await page.evaluate(() => document.querySelector('input[name="password"]')?.type === 'text');
-  await page.click('.lock .eye');
-  const eyeHidden = await page.evaluate(() => document.querySelector('input[name="password"]')?.type === 'password');
-  check('手输口令支持显示与隐藏切换', eyeShown && eyeHidden);
-
-  await page.click('button[type="submit"]');
+  // ───────── 5. 桌面场景 B：直接按 Enter 键快速进入体验 ─────────
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.documentElement.classList.contains('locked') && !document.documentElement.classList.contains('opening'), { timeout: 15000 });
-  const manualAudit = await readStorageAudit(page);
-  const manualDomLeak = await page.evaluate(() => !!document.querySelector('#lock'));
-  check('手输 demo / terra 成功进入且绝不保存口令或残留登录表单', manualAudit.ss.terra_demo_session === '1' && !manualAudit.hasPasswordLeak && !manualDomLeak, JSON.stringify({ manualAudit, manualDomLeak }));
+  const enterAudit = await readStorageAudit(page);
+  const enterDomLeak = await page.evaluate(() => !!document.querySelector('#lock'));
+  check('在星空序幕直接按 Enter 可快速进入体验且无残留节点', enterAudit.ss.terra_demo_session === '1' && !enterAudit.hasPasswordLeak && !enterDomLeak, JSON.stringify({ enterAudit, enterDomLeak }));
 
   await deskCtx.close();
 
@@ -278,7 +260,7 @@ try {
       quickInView: qb.top >= 0 && qb.bottom <= window.innerHeight,
     };
   });
-  check('手机端星空登录页零横向溢出且一键体验在首屏可视区域内', !mobLockMetrics.overflow && mobLockMetrics.fitsHorizontally && mobLockMetrics.quickInView, JSON.stringify(mobLockMetrics));
+  check('手机端星空序幕零横向溢出且进入体验按钮在首屏可视区域内', !mobLockMetrics.overflow && mobLockMetrics.fitsHorizontally && mobLockMetrics.quickInView, JSON.stringify(mobLockMetrics));
 
   await mobPage.click('#demo-enter');
   await mobPage.waitForFunction(() => !document.documentElement.classList.contains('locked') && !document.documentElement.classList.contains('opening'), { timeout: 15000 });
@@ -297,7 +279,7 @@ try {
   await mobPage.locator('#ctrl-pop').waitFor({ state: 'visible', timeout: 5000 });
   await mobPage.click('#out');
   await mobPage.locator('#lock').waitFor({ state: 'visible', timeout: 10000 });
-  check('手机端可通过控制中心正常退出回到登录页', await mobPage.locator('#lock').isVisible());
+  check('手机端可通过控制中心正常退出回到星空序幕', await mobPage.locator('#lock').isVisible());
 
   await mobCtx.close();
 

@@ -7,7 +7,7 @@
 - **零外部依赖**：服务端 `server/*.py` 与展示包构建脚本 `showcase/build.py` 仅使用 Python 标准库；前端 `web/` 为纯静态 ES Modules，不引入构建工具、前端框架或第三方 CDN。
 - **自托管与展示包严格隔离**：
   - 生产前端 `web/` 与服务端 `server/` 严禁包含 `web/demo.js`、默认口令、演示账号或未登录合成数据回退；`web/feed.js` 保持 `DEMO_LOGIN = null`，未登录（`401`）展示星空登录框，接口不可达时指数退避重试。
-  - 独立公开展示包仅存在于 `showcase/`，通过白名单从 `web/` 只读复制资产构建至 `showcase/dist/`，零 `/api/` 与外网请求；其体验参数 `demo` / `terra` 仅限离线展示，严禁进入生产逻辑或被文档表述为生产默认凭据。
+  - 独立公开展示包仅存在于 `showcase/`，通过白名单从 `web/` 只读复制资产构建至 `showcase/dist/`，零 `/api/` 与外网请求；序幕页无账号口令输入框，点击「进入体验」（或按 `Enter`）直接进入离线合成演示，严禁混入生产逻辑。
 - **视觉语法与前端边界**：
   - 首页以三维数字地球为中心，保留 `deep`（深空）与 `ink`（水墨）双主题，统一消费 `web/globe.css` 与 `web/styles.js` 定义的双主题 `--ui-*` Token（直角设计，状态圆点除外）。
   - 暗房控制层 `#ctrl-pop`（`web/terra-ctrl.css`）保持无边框纯半透明遮罩（深空 `rgba(4, 6, 10, .46)` / 水墨 `rgba(238, 233, 222, .76)`），**禁止恢复 `backdrop-filter`**（由 `tests/terra-contract.mjs` 断言锁定）。
