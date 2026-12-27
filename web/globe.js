@@ -973,7 +973,8 @@ function relayout() {
 let curCx = 0, curCy = 0, curR = 0, layoutSnap = true, zoomCap = 3.2;     // 当前生效的圆心、半径、推近上限，朝目标平滑过去；resize 或首帧直接对齐
 const layoutTarget = () => layout;
 function resize() {
-  DPR = Math.min(devicePixelRatio || 1, Number(document.documentElement.dataset.globeDpr) || 2); W = innerWidth; H = innerHeight; mobile = W < 760;
+  DPR = Math.min(devicePixelRatio || 1, Number(document.documentElement.dataset.globeDpr) || 2);
+  W = cv.clientWidth || innerWidth; H = cv.clientHeight || innerHeight; mobile = W < 760;
   document.documentElement.classList.toggle('rig-compact', !mobile && H < 860);   // 矮屏：左栏服务器的曲线和行距收一点
   for (const c of [cv, hud]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
   relayout();
@@ -982,8 +983,26 @@ function resize() {
   drawHist();
 }
 addEventListener('resize', resize);
+// Windows 125%/150% DPI 缩放及跨屏切换分辨率防黑边：同时监听画布实际尺寸与设备像素比变化
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => {
+    const nw = cv.clientWidth || innerWidth, nh = cv.clientHeight || innerHeight;
+    if (nw !== W || nh !== H) resize();
+  }).observe(cv);
+}
+{
+  let dprMQ = null;
+  const onDprChange = () => { resize(); watchDpr(); };
+  const watchDpr = () => {
+    if (dprMQ) dprMQ.removeEventListener('change', onDprChange);
+    dprMQ = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`);
+    dprMQ.addEventListener('change', onDprChange);
+  };
+  watchDpr();
+}
 
 const cam = { lat: 24, lon: 112, zoom: 1 };
+let ctrlCamActive = false, ctrlZoom = 1;   // 控制中心打开时的原生 3D 镜头微距呼吸缩放（星空始终满屏零黑边）
 let dragging = false, userUntil = 0, pick = null, returnUntil = 0;     // pick：点中的城市或上海（下钻）
 const userActive = () => dragging || clockNow < userUntil;
 const INTRO_MS = REDUCED || Q.has('nointro') ? 0 : 4200;
@@ -1035,7 +1054,10 @@ function camera(dt) {
     lat = cam.lat - 22 * (1 - e3); lon = cam.lon + 64 * (1 - e3);
   }
   zoom = Math.min(zoom, zoomCap);
-  rpx = curR * zoom;
+  const ctrlZoomT = REDUCED ? 1 : (ctrlCamActive ? 0.96 : 1);
+  if (REDUCED) ctrlZoom = 1;
+  else ctrlZoom += (ctrlZoomT - ctrlZoom) * (1 - Math.exp(-dt * (ctrlCamActive ? 6.2 : 8.4)));
+  rpx = curR * zoom * ctrlZoom;
   const tanA = rpx / (H / 2) * Math.tan(FOV / 2), dist = 1 / Math.sin(Math.atan(tanA));
   camDist = dist;
   CAM = scale(ll2v(lat, lon), dist);
@@ -1182,7 +1204,7 @@ const LAG = 6;                             // 比“写日志 + 轮询”的延�
 const feed = B.feed;
 let skew = B.now ? B.now - Date.now() / 1000 : 0;          // 服务器时钟 − 本机时钟（实时接口每次都带 now，跟着校）
 const nowS = () => Date.now() / 1000 + skew;
-let simT = 0, cursor = 0, speed = 120, playing = true, live = false, viewKey = null, loadingKey = null, liveOk = true;
+let simT = 0, cursor = 0, speed = 600, playing = true, live = false, viewKey = null, loadingKey = null, liveOk = true;
 // 今天：实时轮询一直在跑（看别的日子时也跑），事件攒在 today.events；next 里是已经属于明天、等过了午夜再用的
 const today = { key: dayKey(B.now || Date.now() / 1000), events: prepare(B.day.events || []), next: [], sum: null, ppl: null };
 const seeDays = d => { for (const v of Object.values(d || {})) seeSites(Object.keys(v.sites || {})); return d || {}; };   // 历史里出现过的站记进名册
@@ -2306,8 +2328,10 @@ function targetFrameGap() {
   const interacting = dragging || ptrs.size > 0 || userActive();
   const T = layoutTarget(), capT = 3.2;
   const targetLift = mobile ? 0 : +document.documentElement.dataset.globeLift || 0;
+  const ctrlZoomT = REDUCED ? 1 : (ctrlCamActive ? 0.96 : 1);
   const settled = Math.abs(T.cx - curCx) < 0.5 && Math.abs(T.cy - curCy) < 0.5 && Math.abs(T.r - curR) < 0.5
-    && Math.abs(capT - zoomCap) < 0.002 && Math.abs(targetLift - lift) < 0.001;
+    && Math.abs(capT - zoomCap) < 0.002 && Math.abs(targetLift - lift) < 0.001
+    && Math.abs(ctrlZoomT - ctrlZoom) < 0.0005;
   if (interacting || SB || !introDone() || !settled) return 0;
   if (REDUCED) return REDUCED_GAP;
   return 0;
@@ -2389,7 +2413,7 @@ resize();
 // 开场就是此刻：今天到现在为止的访问先静静地过一遍（城市灯先亮起来），之后来一条放一条。
 // 测试和截图用：?d=YYYY-MM-DD 放那一天，?t=小时 从今天的那个钟点回放，?speed= 倍速
 sumToday(); applyState(B.state, true);
-speed = +Q.get('speed') || (REDUCED ? 60 : 120);
+speed = +Q.get('speed') || (REDUCED ? 60 : 600);
 live = true; setDay(today.key, today.events, nowS() - LAG);
 applyDom(SA, false);
 catLast.disguise = catLast.country = performance.now() - 20000;   // 开场先让人和扫描器说话，机器的“第一次”晚一点再讲
@@ -2471,11 +2495,11 @@ const look = (lat, lon, zoom = 1) => { cam.lat = lat; cam.lon = lon; cam.zoom = 
 window.__globe = {
   ingest, seek, setSpeed, setPlaying, setStyle, look, choose, hitTest, project, cities: () => cities, home: HOME,
   pickDay, setLive, openCalendar: () => cal.open(), get day() { return viewKey; }, get live() { return live; }, get events() { return EV.length; }, get dayMs() { return lastDayMs; },
-  get style() { return SD().id; }, get simT() { return simT; }, get arcs() { return arcs.length; }, get caption() { return caption && caption.text; },
+  get style() { return SD().id; }, get simT() { return simT; }, get speed() { return speed; }, get arcs() { return arcs.length; }, get caption() { return caption && caption.text; },
   get disc() { const [x, y] = project([0, 0, 0]); return { x, y, r: rpx }; },     // 测试用：地球此刻在屏幕上的圆心和半径（不含大气）
 };
 
-// 暗房字幕无框纯文字控制层（方案 4）：画法、隐私、画质、自动沉浸、沉浸保留、辅助、进入沉浸、安装应用与退出登录。
+// 暗房字幕无框纯文字控制层（方案 D · 《潮退见石》双向两拍零叠字动效）：画法、隐私、画质、自动沉浸、沉浸保留、辅助、进入沉浸、安装应用与退出登录。
 {
   const { installStudio, TIERS } = await import('./terra-studio.js');
   const studio = installStudio(terraContext());
@@ -2484,12 +2508,30 @@ window.__globe = {
   const ctrlPop = document.getElementById('ctrl-pop');
   const eyebrowEl = document.getElementById('osd-eyebrow');
   const installBtn = document.getElementById('osd-install');
-  let fpsVal = null, fpsRun = 0;
+  const rootEl = document.documentElement;
+  const CTRL_PHASE_CLASSES = ['ctrl-tide', 'ctrl-scrim', 'ctrl-show', 'ctrl-exit', 'ctrl-return'];
+  const ctrlTimers = new Set();
+  let fpsVal = null, fpsRun = 0, ctrlGen = 0, ctrlState = 'closed';
+
+  function clearCtrlTimers() {
+    for (const id of ctrlTimers) clearTimeout(id);
+    ctrlTimers.clear();
+  }
+
+  function scheduleCtrl(fn, delayMs, token) {
+    const id = setTimeout(() => {
+      ctrlTimers.delete(id);
+      if (token !== ctrlGen) return;
+      fn();
+    }, delayMs);
+    ctrlTimers.add(id);
+    return id;
+  }
 
   function renderEyebrow() {
     if (!eyebrowEl) return;
     const q = studio.quality || {};
-    const tierName = TIERS?.[q.tier]?.name || '自动';
+    const tierName = TIERS?.[q.tier]?.name || '精细';
     const ratioTxt = q.ratio ? `${+Number(q.ratio).toFixed(2)}×` : '';
     const fpsTxt = q.eco ? '20 fps' : (fpsVal != null ? `${Math.round(fpsVal)} fps` : '');
     const parts = [tierName, ratioTxt, fpsTxt].filter(Boolean);
@@ -2506,28 +2548,105 @@ window.__globe = {
     }
   }
 
-  function closeControl() {
-    if (!ctrlPop || ctrlPop.hidden) return;
+  function closeControl({ instant = false } = {}) {
+    if (!ctrlPop) return;
+    if (ctrlState === 'closed' && ctrlPop.hidden) return;
+    if (ctrlState === 'closing' && !instant) return;
+    clearCtrlTimers();
+    const token = ++ctrlGen;
     fpsRun++;
-    ctrlPop.hidden = true;
-    document.documentElement.classList.remove('ctrl-open');
     ctrlBtn?.setAttribute('aria-expanded', 'false');
+
+    if (REDUCED || instant) {
+      ctrlCamActive = false;
+      rootEl.classList.remove('ctrl-open', ...CTRL_PHASE_CLASSES);
+      ctrlPop.hidden = true;
+      ctrlPop.dataset.state = 'closed';
+      ctrlState = 'closed';
+      return;
+    }
+
+    // 第 1 拍（0–110ms）：居中设置项逆序快速收净透明，首页 HUD 仍完全隐藏（零叠字）
+    ctrlState = 'closing';
+    ctrlPop.dataset.state = 'closing';
+    rootEl.classList.remove('ctrl-show', 'ctrl-return');
+    rootEl.classList.add('ctrl-open', 'ctrl-tide', 'ctrl-scrim', 'ctrl-exit');
+
+    // 呼吸留白（110–160ms）：文字归零后径向暗幕散开、地球平滑回位
+    scheduleCtrl(() => {
+      rootEl.classList.remove('ctrl-scrim');
+      ctrlCamActive = false;
+    }, 110, token);
+
+    // 第 2 拍（160–270ms）：首页周边按外圈到内圈安静归潮
+    scheduleCtrl(() => {
+      rootEl.classList.remove('ctrl-tide');
+      rootEl.classList.add('ctrl-return');
+    }, 160, token);
+
+    // 收尾（270ms）：彻底隐藏设置层并移除 ctrl-open 与过渡态类
+    scheduleCtrl(() => {
+      ctrlPop.hidden = true;
+      ctrlPop.dataset.state = 'closed';
+      ctrlState = 'closed';
+      rootEl.classList.remove('ctrl-open', ...CTRL_PHASE_CLASSES);
+    }, 270, token);
   }
+
   function openControl() {
     if (locked || !ctrlPop) return;
+    if (ctrlState === 'open' || ctrlState === 'opening') return;
+    clearCtrlTimers();
+    const token = ++ctrlGen;
+    const wasTide = rootEl.classList.contains('ctrl-tide');
+    const wasScrim = rootEl.classList.contains('ctrl-scrim');
     sync();
-    ctrlPop.hidden = false;
-    document.documentElement.classList.add('ctrl-open');
     ctrlBtn?.setAttribute('aria-expanded', 'true');
-    const token = ++fpsRun;
-    runFpsLoop(token);
+    ctrlPop.hidden = false;
+    rootEl.classList.add('ctrl-open');
+    ctrlCamActive = true;
+
+    if (REDUCED) {
+      rootEl.classList.remove('ctrl-exit', 'ctrl-return');
+      rootEl.classList.add('ctrl-tide', 'ctrl-scrim', 'ctrl-show');
+      ctrlState = 'open';
+      ctrlPop.dataset.state = 'open';
+      runFpsLoop(++fpsRun);
+      return;
+    }
+
+    // 锁定居中文字为隐藏初态并提交一次布局，确保暗幕与两拍过渡不跳帧
+    ctrlState = 'opening';
+    ctrlPop.dataset.state = 'opening';
+    rootEl.classList.remove(...CTRL_PHASE_CLASSES);
+    if (wasTide) rootEl.classList.add('ctrl-tide');
+    if (wasScrim) rootEl.classList.add('ctrl-scrim');
+    void ctrlPop.offsetWidth;
+
+    // 第 1 拍（0–120ms）：首页周边轻漂 6px 彻底归零透明 + 径向暗幕稳稳压暗 + 地球平滑退远 4%
+    rootEl.classList.add('ctrl-tide', 'ctrl-scrim');
+
+    // 呼吸留白（120–170ms）后进入第 2 拍（170–340ms）：居中设置项按组/行温和浮现
+    scheduleCtrl(() => {
+      rootEl.classList.add('ctrl-show');
+    }, 170, token);
+
+    scheduleCtrl(() => {
+      ctrlState = 'open';
+      ctrlPop.dataset.state = 'open';
+    }, 340, token);
+
+    runFpsLoop(++fpsRun);
   }
+
   function toggleControl() {
     if (locked || !ctrlPop) return;
-    ctrlPop.hidden ? openControl() : closeControl();
+    if (ctrlState === 'open' || ctrlState === 'opening') closeControl();
+    else openControl();
   }
+
   function sync() {
-    if (locked) { closeControl(); return; }
+    if (locked) { closeControl({ instant: true }); return; }
     const p = studio.prefs || {};
     if (ctrlPop) {
       for (const btn of ctrlPop.querySelectorAll('.osd-opt[data-osd]')) {
@@ -2569,19 +2688,19 @@ window.__globe = {
     const actBtn = e.target.closest?.('.osd-act[data-act]');
     if (actBtn) {
       const act = actBtn.dataset.act;
-      if (act === 'rest') { closeControl(); studio.rest(); }
+      if (act === 'rest') { closeControl({ instant: true }); studio.rest(); }
       else if (act === 'install') { studio.install(); }
       return;
     }
-    // 点击任意非交互空白处立刻返回实时地球
+    // 点击任意非交互空白处关闭设置页并返回实时地球
     if (!e.target.closest?.('button, a, input')) closeControl();
   });
   addEventListener('keydown', e => {
     if (locked || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-    if (e.key === 'Escape' && ctrlPop && !ctrlPop.hidden) { e.preventDefault(); closeControl(); return; }
+    if (e.key === 'Escape' && ctrlPop && ctrlState !== 'closed') { e.preventDefault(); closeControl(); return; }
     if (e.target.closest?.('input,textarea,select,.lock,dialog')) return;
     if (e.key === '.') { e.preventDefault(); toggleControl(); }
-    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); closeControl(); studio.rest(); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); closeControl({ instant: true }); studio.rest(); }
   });
 
   nav = { openControl, closeControl, toggleControl, sync, notifyTimeChange() {} };

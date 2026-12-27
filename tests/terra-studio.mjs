@@ -13,8 +13,9 @@ const NOW = 1_766_000_000;                 // 上海 2025-12-18 03:33:20
 let ran = 0;
 const test = async (name, fn) => { await fn(); ran++; console.log('ok', name); };
 
-await test('偏好：坏数据逐项退回默认，历史 status 平滑回退为 clock，认识的保留', () => {
+await test('偏好：坏数据逐项退回默认，默认画质为 fine，历史 status 平滑回退为 clock，认识的保留', () => {
   const d = normalizePrefs(null);
+  assert.equal(d.quality, 'fine');
   assert.deepEqual(CHOICES.keep, ['none', 'clock']);
   assert.deepEqual(normalizePrefs('x'), d);
   assert.deepEqual(normalizePrefs({ idle: 2, keep: 'status', wake: 'no', quality: {}, extra: 1 }), { ...d, keep: 'clock' });

@@ -215,12 +215,23 @@ try {
   await page.waitForFunction(() => !!window.__globe?.ctrl && !document.documentElement.classList.contains('locked'), { timeout: 15000 });
   check('同标签页刷新后凭 sessionStorage 局部标记保持进入状态', !(await page.locator('#lock').isVisible()));
 
-  // 控制中心 + 双主题切换（深空 <-> 水墨）
+  // 控制中心（方案 D 两拍零叠字）+ 默认画质/速度 + 双主题切换（深空 <-> 水墨）
   await page.keyboard.press('.');
-  await page.waitForTimeout(260);
+  await page.waitForTimeout(380);
   check('打开控制中心正常', await page.locator('#ctrl-pop').isVisible());
-  const ctrlBlur = await page.locator('#ctrl-pop').evaluate(el => getComputedStyle(el).backdropFilter);
-  check('控制中心保持纯半透明零 backdrop-filter', ctrlBlur === 'none', ctrlBlur);
+  const ctrlAudit = await page.evaluate(() => {
+    const el = document.getElementById('ctrl-pop');
+    const cs = getComputedStyle(el);
+    const before = getComputedStyle(el, '::before');
+    return {
+      bf: cs.backdropFilter || 'none',
+      beforeBf: before.backdropFilter || 'none',
+      beforeBgImg: before.backgroundImage,
+      fineActive: !!document.querySelector('.osd-opt[data-osd="quality"][data-val="fine"].active'),
+      speed: window.__globe?.speed,
+    };
+  });
+  check('控制中心保持零 backdrop-filter 径向暗幕（::before）且默认精细画质与 600× 回放', ctrlAudit.bf === 'none' && ctrlAudit.beforeBf === 'none' && ctrlAudit.beforeBgImg.includes('radial-gradient') && ctrlAudit.fineActive && ctrlAudit.speed === 600, JSON.stringify(ctrlAudit));
   await page.keyboard.press('2');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'ink', { timeout: 3000 });
   check('切换水墨主题正常', (await page.evaluate(() => document.documentElement.dataset.style)) === 'ink');
@@ -277,6 +288,7 @@ try {
 
   await mobPage.click('#ctrl-btn');
   await mobPage.locator('#ctrl-pop').waitFor({ state: 'visible', timeout: 5000 });
+  await mobPage.waitForTimeout(380);
   await mobPage.click('#out');
   await mobPage.locator('#lock').waitFor({ state: 'visible', timeout: 10000 });
   check('手机端可通过控制中心正常退出回到星空序幕', await mobPage.locator('#lock').isVisible());

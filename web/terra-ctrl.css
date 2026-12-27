@@ -40,6 +40,12 @@ body.economy .ctrl-btn .eco-dot { opacity: 1; }
   --osd-accent: #d9a76a;
   --osd-shadow: 0 1px 14px rgba(0, 0, 0, .65);
 
+  /* ── 方案 D · 《潮退见石》动效变量（零磨砂 · 两拍清场留白 · 绝不对 .mast/.deck/.side 父容器施加 transform） ── */
+  --ctrl-ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ctrl-ease-clear: cubic-bezier(.32, 0, .24, 1);
+  --ctrl-ease-exit: cubic-bezier(.4, 0, .2, 1);
+  --ctrl-drift: 6px;
+
   position: fixed;
   inset: 0;
   z-index: 65;
@@ -47,14 +53,34 @@ body.economy .ctrl-btn .eco-dot { opacity: 1; }
   align-items: center;
   justify-content: center;
   padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
-  background: var(--osd-scrim);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   color: var(--osd-fg);
   user-select: none;
   overflow-y: auto;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity .28s cubic-bezier(.22, 1, .36, 1), visibility .28s ease;
+  transition: none;
+}
+
+.ctrl-pop::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--osd-scrim);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 0;
+  transition: opacity 125ms var(--ctrl-ease-out) 0ms;
+}
+
+html.ctrl-scrim .ctrl-pop::before {
+  opacity: 1;
+  transition: opacity 160ms var(--ctrl-ease-out) 0ms;
 }
 
 html[data-style=ink] .ctrl-pop {
@@ -67,18 +93,88 @@ html[data-style=ink] .ctrl-pop {
   --osd-shadow: 0 1px 12px rgba(242, 238, 230, .82);
 }
 
-/* 设置层打开时彻底隐藏周边数据与刊头，只保留清晰地球、星空与居中设置项 */
-html.ctrl-open :is(.mast, .rig, .side, .deck, .cap, .card, .cal) {
-  opacity: 0;
+/* 严禁对 .mast / .deck / .side 容器本身施加 transform（内部含 position:fixed 的 .tally / .note / .board），防止包含块跳位 */
+.mast,
+.deck,
+.side {
+  transform: none;
+}
+
+/* ── 打开第 1 拍（0–120ms）：首页周边轻漂 6px 并彻底归零透明，留出正中地球 ── */
+html.ctrl-tide #rig,
+html.ctrl-tide .side > *,
+html.ctrl-tide .deck > *,
+html.ctrl-tide .mast > *,
+html.ctrl-tide .cap,
+html.ctrl-tide .card,
+html.ctrl-tide .cal {
+  opacity: 0 !important;
   visibility: hidden;
-  pointer-events: none;
-  transition: opacity .18s cubic-bezier(.22, 1, .36, 1), visibility .18s;
+  pointer-events: none !important;
+  transition:
+    opacity 120ms cubic-bezier(.32, 0, .24, 1) 0ms,
+    transform 120ms cubic-bezier(.32, 0, .24, 1) 0ms,
+    visibility 0ms linear 120ms;
+}
+
+html.ctrl-tide #rig,
+html.ctrl-tide .mast > * {
+  transform: translate3d(-6px, 0, 0);
+}
+
+html.ctrl-tide .side > * {
+  transform: translate3d(6px, 0, 0);
+}
+
+@media (min-width: 761px) {
+  html.ctrl-tide .mast > .tally {
+    transform: translate3d(6px, 0, 0);
+  }
+}
+
+html.ctrl-tide .deck > *,
+html.ctrl-tide .cap {
+  transform: translate3d(0, 6px, 0);
+}
+
+/* ── 关闭第 2 拍（160–270ms）：首页周边按外圈 → 中圈 → 内圈安静归潮 ── */
+html.ctrl-return .deck > * {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 90ms cubic-bezier(.22, 1, .36, 1) 0ms,
+    transform 90ms cubic-bezier(.22, 1, .36, 1) 0ms;
+}
+
+html.ctrl-return #rig,
+html.ctrl-return .side > * {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 88ms cubic-bezier(.22, 1, .36, 1) 18ms,
+    transform 88ms cubic-bezier(.22, 1, .36, 1) 18ms;
+}
+
+html.ctrl-return .mast > *,
+html.ctrl-return .cap.on {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 78ms cubic-bezier(.22, 1, .36, 1) 32ms,
+    transform 78ms cubic-bezier(.22, 1, .36, 1) 32ms;
 }
 
 .ctrl-pop[hidden] {
   display: flex;
   opacity: 0;
   visibility: hidden;
+  pointer-events: none;
+}
+
+.ctrl-pop[data-state="closing"] {
   pointer-events: none;
 }
 
@@ -90,15 +186,67 @@ html.ts-rest .ctrl-pop {
 
 /* ── 正中纯文字 OSD 容器 ── */
 .osd-panel {
+  position: relative;
+  z-index: 1;
   width: min(560px, 100%);
   text-align: center;
   text-shadow: var(--osd-shadow);
-  transform: translateY(0);
-  transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+  transform: none;
+  transition: none;
 }
-.ctrl-pop[hidden] .osd-panel {
-  transform: translateY(6px);
+
+/* 设置项初态：在呼吸留白期彻底隐藏，确保绝对零叠字 */
+.ctrl-pop .osd-eyebrow,
+.ctrl-pop .osd-line,
+.ctrl-pop .osd-actions {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  transition: none;
+  will-change: opacity, transform;
 }
+
+/* ── 打开第 2 拍（170–340ms）：居中设置项按分组/行轻落 6px 温和浮现 ── */
+html.ctrl-show .ctrl-pop .osd-eyebrow,
+html.ctrl-show .ctrl-pop .osd-line,
+html.ctrl-show .ctrl-pop .osd-actions {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition-property: opacity, transform;
+  transition-duration: 90ms;
+  transition-timing-function: var(--ctrl-ease-out);
+}
+
+html.ctrl-show .ctrl-pop .osd-eyebrow { transition-delay: 0ms; }
+html.ctrl-show .ctrl-pop .osd-line:nth-child(1) { transition-delay: 12ms; }
+html.ctrl-show .ctrl-pop .osd-line:nth-child(2) { transition-delay: 24ms; }
+html.ctrl-show .ctrl-pop .osd-line:nth-child(3) { transition-delay: 36ms; }
+html.ctrl-show .ctrl-pop .osd-line:nth-child(4) { transition-delay: 48ms; }
+html.ctrl-show .ctrl-pop .osd-line:nth-child(5) { transition-delay: 60ms; }
+html.ctrl-show .ctrl-pop .osd-line:nth-child(6) { transition-delay: 72ms; }
+html.ctrl-show .ctrl-pop .osd-actions {
+  transition-duration: 88ms;
+  transition-delay: 82ms;
+}
+
+/* ── 关闭第 1 拍（0–110ms）：居中设置项严格逆序收净透明，绝不与首页文字重叠 ── */
+html.ctrl-exit .ctrl-pop .osd-eyebrow,
+html.ctrl-exit .ctrl-pop .osd-line,
+html.ctrl-exit .ctrl-pop .osd-actions {
+  opacity: 0;
+  transform: translate3d(0, 4px, 0);
+  transition-property: opacity, transform;
+  transition-duration: 68ms;
+  transition-timing-function: var(--ctrl-ease-exit);
+}
+
+html.ctrl-exit .ctrl-pop .osd-actions { transition-delay: 0ms; }
+html.ctrl-exit .ctrl-pop .osd-line:nth-child(6) { transition-delay: 6ms; }
+html.ctrl-exit .ctrl-pop .osd-line:nth-child(5) { transition-delay: 12ms; }
+html.ctrl-exit .ctrl-pop .osd-line:nth-child(4) { transition-delay: 18ms; }
+html.ctrl-exit .ctrl-pop .osd-line:nth-child(3) { transition-delay: 24ms; }
+html.ctrl-exit .ctrl-pop .osd-line:nth-child(2) { transition-delay: 30ms; }
+html.ctrl-exit .ctrl-pop .osd-line:nth-child(1) { transition-delay: 36ms; }
+html.ctrl-exit .ctrl-pop .osd-eyebrow { transition-delay: 42ms; }
 
 .osd-eyebrow {
   margin-bottom: 30px;
@@ -301,18 +449,34 @@ html.ts-rest .ctrl-pop {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #rig,
+  .side > *,
+  .deck > *,
+  .mast > *,
+  .cap,
+  .card,
+  .cal,
   .ctrl-pop,
+  .ctrl-pop::before,
   .osd-panel,
+  .ctrl-pop .osd-eyebrow,
+  .ctrl-pop .osd-line,
+  .ctrl-pop .osd-actions,
   .osd-opt,
   .osd-opt::after,
   .ctrl-pop .styles button,
   .ctrl-pop .styles button::after {
-    transition: none;
+    transition: none !important;
+    transform: none !important;
   }
 }
 
 /* ── 移动端（≤760px）：纵向优雅折行、不溢出、易点触 ── */
 @media (max-width: 760px) {
+  html.ctrl-tide .side {
+    background: transparent;
+    box-shadow: none;
+  }
   .ctrl-pop {
     align-items: flex-start;
     padding: max(44px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));

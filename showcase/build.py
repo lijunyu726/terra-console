@@ -94,14 +94,8 @@ def _replace_once(text: str, pattern: str, replacement: str, label: str) -> str:
 
 
 def render_demo_index(source_html: str) -> str:
-    """以原版 web/index.html 为基准生成公开演示入口页，保留透明图标、样式与主屏结构。"""
+    """以原版 web/index.html 为基准生成公开演示入口页，保留原版标题、透明图标、样式与主屏结构。"""
     html = source_html
-    html = _replace_once(
-        html,
-        r"<title>[^<]*</title>",
-        "<title>Terra · 公开演示（合成数据）</title>",
-        "页面标题",
-    )
     html = _replace_once(
         html,
         r'<link rel="stylesheet" href="terra-ctrl\.css">',
@@ -160,6 +154,8 @@ def verify_dist(dist_dir: Path) -> None:
         raise RuntimeError(f"产物清单与白名单不一致：missing={missing} extra={extra}")
 
     index_html = (dist_dir / "index.html").read_text(encoding="utf-8")
+    if "<title>Terra · 服务器监控</title>" not in index_html:
+        raise RuntimeError("产物 index.html 标题与主站不一致，应为 <title>Terra · 服务器监控</title>")
     if 'href="terra-favicon.png?v=1"' not in index_html:
         raise RuntimeError("产物 index.html 未保留原版透明图标 terra-favicon.png?v=1")
     for token in ("公开演示", "进入体验", "演示数据"):

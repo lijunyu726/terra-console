@@ -18,7 +18,7 @@ export const CHOICES = {
   quality: ['auto', 'fine', 'balanced', 'saver'],
   awake: [true, false],
 };
-const DEFAULTS = { idle: 5, keep: 'clock', wake: true, quality: 'auto', awake: true };
+const DEFAULTS = { idle: 5, keep: 'clock', wake: true, quality: 'fine', awake: true };
 export function normalizePrefs(raw) {
   const out = { ...DEFAULTS };
   if (raw && typeof raw === 'object') {

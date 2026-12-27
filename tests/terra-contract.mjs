@@ -132,9 +132,15 @@ try {
   const metaText = await page.locator('#hostmeta').textContent();
   check('刊头动态展示城市与 CPU 核数（无硬编码云厂商名）', metaText.includes('4 核') && !metaText.includes('腾讯'), metaText);
 
-  // 控制中心开合 + 双主题切换（深空 <-> 水墨）+ 空白处点击关闭
+  const defaults = await page.evaluate(() => ({
+    speed: window.__globe.speed,
+    fineActive: !!document.querySelector('.osd-opt[data-osd="quality"][data-val="fine"].active'),
+  }));
+  check('默认回放速度为 600× 且默认画质为精细', defaults.speed === 600 && defaults.fineActive, JSON.stringify(defaults));
+
+  // 控制中心开合（方案 D 两拍零叠字）+ 双主题切换（深空 <-> 水墨）+ 空白处点击关闭
   await page.keyboard.press('.');
-  await page.waitForTimeout(320);
+  await page.waitForTimeout(380);
   check('按 . 打开控制中心', await page.locator('#ctrl-pop').isVisible());
   const osdClean = await page.evaluate(() => {
     const eyebrow = document.getElementById('osd-eyebrow')?.textContent?.trim() || '';
@@ -144,39 +150,45 @@ try {
       hasTerraPrefix: /^TERRA\b/i.test(eyebrow),
     };
   });
-  check('控制中心状态行仅含真实渲染指标且无多余提示', osdClean.eyebrow.length > 0 && !osdClean.hasHint && !osdClean.hasTerraPrefix, JSON.stringify(osdClean));
+  check('控制中心状态行仅含真实渲染指标（含默认精细画质）且无多余提示', osdClean.eyebrow.includes('精细') && !osdClean.hasHint && !osdClean.hasTerraPrefix, JSON.stringify(osdClean));
   const readCtrlBackdrop = () => page.evaluate(() => {
-    const cs = getComputedStyle(document.getElementById('ctrl-pop'));
+    const pop = document.getElementById('ctrl-pop');
+    const cs = getComputedStyle(pop);
+    const before = getComputedStyle(pop, '::before');
     const rigCs = getComputedStyle(document.getElementById('rig'));
     return {
       bg: cs.backgroundColor,
-      bgImg: cs.backgroundImage,
+      bgImg: before.backgroundImage,
       bf: cs.backdropFilter || 'none',
       wbf: cs.webkitBackdropFilter || 'none',
-      transition: cs.transitionProperty,
+      beforeBf: before.backdropFilter || 'none',
+      beforeWbf: before.webkitBackdropFilter || 'none',
+      beforeOp: before.opacity,
+      transition: before.transitionProperty,
       ctrlOpen: document.documentElement.classList.contains('ctrl-open'),
+      ctrlShow: document.documentElement.classList.contains('ctrl-show'),
       rigOp: rigCs.opacity,
     };
   });
   const deepCtrl = await readCtrlBackdrop();
-  check('深空主题控制中心为无磨砂径向暗幕且隐藏周边数据', deepCtrl.bf === 'none' && deepCtrl.wbf === 'none' && deepCtrl.bgImg.includes('radial-gradient') && deepCtrl.bgImg.includes('rgba(8, 8, 8, 0.76)') && deepCtrl.ctrlOpen && deepCtrl.rigOp === '0' && deepCtrl.transition.includes('opacity'), JSON.stringify(deepCtrl));
+  check('深空主题控制中心为无磨砂径向暗幕（::before）且隐藏周边数据', deepCtrl.bf === 'none' && deepCtrl.wbf === 'none' && deepCtrl.beforeBf === 'none' && deepCtrl.beforeWbf === 'none' && deepCtrl.bgImg.includes('radial-gradient') && deepCtrl.bgImg.includes('rgba(8, 8, 8, 0.76)') && deepCtrl.beforeOp === '1' && deepCtrl.ctrlOpen && deepCtrl.ctrlShow && deepCtrl.rigOp === '0' && deepCtrl.transition.includes('opacity'), JSON.stringify(deepCtrl));
   await page.keyboard.press('2');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'ink', { timeout: 3000 });
   check('按 2 切换至水墨主题', (await page.evaluate(() => document.documentElement.dataset.style)) === 'ink');
   const inkCtrl = await readCtrlBackdrop();
-  check('水墨主题控制中心为无磨砂径向宣纸幕且隐藏周边数据', inkCtrl.bf === 'none' && inkCtrl.wbf === 'none' && inkCtrl.bgImg.includes('radial-gradient') && inkCtrl.bgImg.includes('rgba(238, 233, 222, 0.9)') && inkCtrl.ctrlOpen && inkCtrl.rigOp === '0', JSON.stringify(inkCtrl));
+  check('水墨主题控制中心为无磨砂径向宣纸幕（::before）且隐藏周边数据', inkCtrl.bf === 'none' && inkCtrl.wbf === 'none' && inkCtrl.beforeBf === 'none' && inkCtrl.beforeWbf === 'none' && inkCtrl.bgImg.includes('radial-gradient') && inkCtrl.bgImg.includes('rgba(238, 233, 222, 0.9)') && inkCtrl.beforeOp === '1' && inkCtrl.ctrlOpen && inkCtrl.rigOp === '0', JSON.stringify(inkCtrl));
   await page.keyboard.press('1');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'deep', { timeout: 3000 });
   check('按 1 切换回深空主题', (await page.evaluate(() => document.documentElement.dataset.style)) === 'deep');
   await page.keyboard.press('Escape');
   await page.locator('#ctrl-pop').waitFor({ state: 'hidden', timeout: 3000 });
-  check('按 Esc 关闭控制中心', !(await page.locator('#ctrl-pop').isVisible()));
+  check('按 Esc 关闭控制中心并移除 ctrl-open', !(await page.locator('#ctrl-pop').isVisible()) && !(await page.evaluate(() => document.documentElement.classList.contains('ctrl-open'))));
 
   await page.keyboard.press('.');
-  await page.waitForTimeout(320);
+  await page.waitForTimeout(380);
   await page.mouse.click(20, 20);
   await page.locator('#ctrl-pop').waitFor({ state: 'hidden', timeout: 3000 });
-  check('点击控制中心空白处返回地球', !(await page.locator('#ctrl-pop').isVisible()));
+  check('点击控制中心空白处返回地球并移除 ctrl-open', !(await page.locator('#ctrl-pop').isVisible()) && !(await page.evaluate(() => document.documentElement.classList.contains('ctrl-open'))));
 
   // 隐私模式即时脱敏
   await page.keyboard.press('p');
