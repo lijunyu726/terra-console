@@ -306,7 +306,8 @@ export function installStudio(ctx) {
   setInterval(() => {
     if (document.hidden) return;
     if (!mode) {
-      if (prefs.idle && Date.now() - lastActive >= prefs.idle * 60000 && !busy()) enter('idle');
+      if (busy()) { lastActive = Date.now(); return; }
+      if (prefs.idle && Date.now() - lastActive >= prefs.idle * 60000) enter('idle');
       return;
     }
     currentState();
