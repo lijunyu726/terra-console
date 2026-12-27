@@ -4,12 +4,12 @@
 
 ## 1. 认证原则：仅真实自托管登录
 
-- 仅通过 `server/set_password.py`（从标准输入读取口令、PBKDF2-HMAC-SHA256、至少 310,000 轮迭代）写入的 `auth.json` 完成身份校验，并以 `hmac.compare_digest` 对用户名与口令摘要执行常数时间比对。
+- 仅通过 `server/set_password.py`（从标准输入读取口令、PBKDF2-HMAC-SHA256，默认生成 600,000 轮迭代；服务端 `server/app.py` 强制校验下限 310,000 轮）写入的 `auth.json` 完成身份校验，并以 `hmac.compare_digest` 对用户名与口令摘要执行常数时间比对。
 - 不内置演示账号、默认密码、免鉴权环境变量或未登录合成数据回退；所有私有数据接口（`/api/state`、`/api/traffic/*`、`/api/metrics/day`）在未持有有效会话时一律返回 `401`。
 
 ## 2. 数据访问与固定标识符允许列表
 
-- **无 SQL 数据库模块**：经核查 `server/`、`tools/`、`deploy/` 全部源码，自托管版仅使用 Python 标准库读写 JSON/JSONL 文件及只读 MMDB 文件，不含 SQL/SQLite 访问层；`tests/test_showcase_guard.py` 同步固化了无未审计 SQL 调用的静态检查。
+- **无 SQL 数据库模块**：经核查 `server/`、`tools/`、`deploy/` 全部源码，自托管版仅使用 Python 标准库读写 JSON/JSONL 文件及只读 MMDB 文件，不含 SQL/SQLite 访问层；`tests/test_showcase_guard.py` 同步固化了对 `server/*.py` 无未审计 SQL 调用与演示后门的静态检查。
 - **路由与方法允许列表**：`server/app.py` 显式维护 `GET_ROUTES` 与 `POST_ROUTES` 不可变允许列表；除 `GET` / `HEAD` / `POST` 外的 HTTP 方法均返回结构化 JSON `405`（附 `Allow`）或 `404`，不输出默认 HTML 错误页。
 - **查询参数与字段允许列表**：
   - `ALLOWED_QUERY_KEYS` 按接口限定合法查询键，拒绝未声明键与重复键；

@@ -4,38 +4,42 @@
 
 **把你的 Nginx 访问日志，变成一颗实时运转的地球。**
 
-简体中文 · [English](README.en.md) · [观看演示](docs/media/terra-demo.mp4) · [安装诊断](#安装诊断)
+简体中文 · [English](README.en.md) · [离线展示包](#离线展示包预览) · [观看演示](docs/media/terra-demo.mp4) · [安装诊断](#安装诊断) · [安全基线](docs/selfhost-guard.md)
 
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B%20stdlib-1f2937?style=flat-square&logo=python&logoColor=white)](#系统架构)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B%20stdlib-1f2937?style=flat-square&logo=python&logoColor=white)](#系统架构与安全机制)
 [![WebGL2](https://img.shields.io/badge/Frontend-WebGL2-0f172a?style=flat-square)](#界面预览)
-[![License](https://img.shields.io/badge/License-MITNC--1.1-334155?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-MITNC--1.1%20Source--Available-334155?style=flat-square)](LICENSE)
 
 <br />
 
-[动态演示](#动态演示) · [界面预览](#界面预览) · [让 AI 帮你部署](#让-ai-agent-直接部署到你的服务器) · [手动部署](#手动部署) · [扩展玩法](#扩展与二次开发) · [系统架构](#系统架构)
+[动态演示](#动态演示) · [界面预览](#界面预览) · [离线展示包](#离线展示包预览) · [AI Agent 部署](#让-ai-agent-直接部署到你的服务器) · [手动部署](#手动部署) · [系统架构与安全](#系统架构与安全机制)
 
 <br />
 
-<img src="https://cdn.jsdelivr.net/gh/lijunyu726/terra-console@main/docs/media/hero-showcase.webp" alt="Terra Console 桌面端与移动端三维地球监控面板" width="100%" />
+<img src="docs/media/hero-showcase.webp" alt="Terra Console 桌面端与移动端三维地球监控面板" width="100%" />
 
 </div>
 
 <br />
 
-Terra Console 是一个直接部署在自有 Linux（Nginx + systemd）服务器上的自托管监控面板。它每 30 秒扫描本机 Nginx 配置、监听端口、systemd 服务和 Docker 容器，同时跟读访问日志，在浏览器里画出全球访问弧线、主机实时资源曲线和 24 小时历史回放。
+Terra Console 是一个部署在自有 Linux（Nginx + systemd）服务器上的自托管监控面板。它每 30 秒采集本机 Nginx 配置、监听端口、systemd 服务、Docker 容器与主机资源，同时跟读 Nginx 访问日志，在浏览器中呈现全球访问弧线、实时指标曲线与 24 小时历史回放。
 
-仓库不包含模拟数据生成器，所有图表和状态都来自你的真实服务器。下方预览图和演示视频使用本地合成测试流录制，不含真实线上主机数据。
+> **自托管版与静态展示包的严格边界**：
+> - **自托管部署（`web/` + `server/`）**：不含模拟数据生成器、演示账号、默认密码或未登录回退；全部数据来自你的真实服务器，登录后才能读取站点状态、访问流水和历史指标。
+> - **独立离线展示包（`showcase/`）**：与生产目录完全隔离，仅用于按需离线构建纯静态演示包。展示包使用 `showcase/scenarios.js` 生成的确定性合成数据，零 `/api/` 请求，登录页提供的一键体验参数（`demo` / `terra`）**仅用于离线演示，无任何真实权限，绝非自托管生产环境的默认凭据**。
 
 ---
 
 ## 动态演示
 
 <div align="center">
-  <img src="https://cdn.jsdelivr.net/gh/lijunyu726/terra-console@main/docs/media/terra-demo.webp" alt="Terra Console 动态演示：深空地球、暗房控制层、水墨主题、满屏沉浸时钟与隐私脱敏" width="100%" />
+  <img src="docs/media/terra-demo.webp" alt="Terra Console 动态演示：深空地球、暗房控制层、水墨主题、满屏沉浸时钟与隐私脱敏" width="100%" />
   <br />
   <sub>深空三维地球与访问弧线 → 暗房控制层（<code>.</code>） → 水墨主题（<code>2</code>） → 满屏沉浸与独立时钟（<code>F</code>） → 隐私模式（<code>P</code>）</sub>
   <br />
-  <a href="https://cdn.jsdelivr.net/gh/lijunyu726/terra-console@main/docs/media/terra-demo.mp4">查看 720p H.264 原画视频（terra-demo.mp4）</a>
+  <sub>预览图与演示视频由本地合成测试流录制，不含真实线上主机数据。</sub>
+  <br />
+  <a href="docs/media/terra-demo.mp4">查看 720p H.264 原画视频（docs/media/terra-demo.mp4）</a>
 </div>
 
 ---
@@ -44,47 +48,64 @@ Terra Console 是一个直接部署在自有 Linux（Nginx + systemd）服务器
 
 ### 深空与水墨双主题
 
-前端基于 WebGL2 按真实昼夜晨昏线、太阳光照和云层渲染地球，按 `1` / `2` 切换深空和水墨两种画法。遇到不支持 WebGL2 的浏览器时，页面自动退回纯文字运维视图，登录和巡检不受影响。
+前端基于 WebGL2 按真实昼夜晨昏线、太阳光照与云层渲染地球，按 `1` / `2` 切换深空和水墨两种画法。遇到不支持 WebGL2 的浏览器时，页面自动退回纯状态运维视图，登录与巡检不受影响。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/lijunyu726/terra-console@main/docs/media/dual-theme-showcase.webp" alt="深空与水墨双主题对比" width="100%" />
+  <img src="docs/media/dual-theme-showcase.webp" alt="深空与水墨双主题对比" width="100%" />
 </p>
 
 ### 暗房控制层与满屏沉浸
 
-主机资源（CPU、内存、网络、磁盘、内存占比、端口、服务）、三维地球、站点状态和实时流水都在同一屏里展示。点击左上角 Terra 或按 `.` 呼出无边框暗房控制层，调节画质、自动沉浸时长和防息屏；按 `F` 隐藏周边栏进入满屏沉浸，画面只留地球和底部独立时间数字。
+主机资源（CPU、内存、网络、磁盘、内存占用、端口、服务）、三维地球、站点状态与实时流水同屏呈现。点击左上角 **Terra** 或按 `.` 呼出无边框暗房控制层，可调画法、隐私、画质、自动沉浸、沉浸保留项与辅助项（异常自动唤醒、屏幕常亮）；按 `F` 隐藏周边栏进入满屏沉浸，可选仅留地球或叠加底部独立时间。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/lijunyu726/terra-console@main/docs/media/darkroom-immersion-showcase.webp" alt="暗房控制层与满屏沉浸模式" width="100%" />
+  <img src="docs/media/darkroom-immersion-showcase.webp" alt="暗房控制层与满屏沉浸模式" width="100%" />
+  <br />
+  <sub>注：当前版本控制层已改为纯半透明无背景模糊遮罩，旧截图中控制层背景模糊将在后续重录时同步更新。</sub>
 </p>
 
 ### 鉴权锁屏与隐私模式
 
-未登录时停在银河星空登录界面，所有 `/api/*` 数据接口由 Nginx `auth_request` 和后端共同校验。登录后按 `P` 切换隐私模式，实时把站点名替换为 `Site A / B / ...`，并隐藏服务名、目录路径与 IP 后两段，方便录屏或对外展示。
+未登录时停在银河星空登录界面，`/api/*` 数据接口由 Nginx `auth_request` 与后端会话校验双层把关。登录后按 `P` 切换隐私模式，实时把站点名替换为 `Site A / B / ...`，隐藏服务名、目录路径、上游端口、端口段、网络累计流量与 IPv4 后两段。
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/lijunyu726/terra-console@main/docs/media/security-privacy-showcase.webp" alt="银河星空登录锁屏与隐私模式" width="100%" />
+  <img src="docs/media/security-privacy-showcase.webp" alt="银河星空登录锁屏与隐私模式" width="100%" />
 </p>
 
 <details>
-<summary>快捷键一览</summary>
+<summary>快捷键与交互一览</summary>
 
 | 快捷键 | 功能 |
 |---|---|
 | `1` / `2` | 切换深空 / 水墨主题 |
 | `.` | 打开或关闭暗房控制层 |
 | `P` | 切换隐私脱敏模式 |
-| `F` | 进入满屏沉浸模式 |
-| `←` / `→` | 调节底部时间轴历史回放时刻 |
-| `Esc` | 关闭控制层、日历或退出沉浸模式 |
+| `F` | 进入满屏沉浸模式（沉浸态按任意键或点击返回） |
+| `Space` | 播放或暂停时间轴回放 |
+| `←` / `→` | 底部时间轴前后跳转 10 分钟（按住 `Shift` 跳转 1 小时） |
+| 日历内方向键 | 日历切换前后 1 天（`←`/`→`）或前后 7 天（`↑`/`↓`） |
+| `Esc` | 关闭城市卡片、控制层、日历、移动底栏或退出沉浸模式 |
 
 </details>
 
 ---
 
+## 离线展示包预览
+
+无需配置真实 Linux 服务器或后端服务，可在本地一键构建并预览独立纯静态展示包（基于 30 天确定性合成场景，零外网与 `/api/` 请求）：
+
+```bash
+python3 showcase/build.py
+python3 -m http.server -d showcase/dist 8898 --bind 127.0.0.1
+```
+
+在浏览器打开 `http://127.0.0.1:8898/`，点击登录页「一键体验」或输入演示参数 `demo` / `terra` 即可体验完整交互（含双主题、暗房控制层、时间轴回放、异常停机场景、隐私模式与手机端适配）。更多隔离约束与独立静态托管配置见 [showcase/README.md](showcase/README.md)。
+
+---
+
 ## 让 AI Agent 直接部署到你的服务器
 
-如果你在用 Claude Code、Codex、Antigravity、Cursor 或 Gemini CLI 这类带 SSH / 终端能力的编程 Agent，复制下面这段提示词，把开头的服务器地址、域名和城市改成你自己的，直接发给它就能完成部署：
+如果你在用带 SSH / 终端能力的编程 Agent（如 Claude Code、Codex、Antigravity、Cursor、Gemini CLI），替换开头参数后直接发给它即可完成自托管部署：
 
 ```text
 请帮我将项目 https://github.com/lijunyu726/terra-console 部署到我的 Linux 服务器上，作为我自己的服务器监控面板。
@@ -102,58 +123,9 @@ Terra Console 是一个直接部署在自有 Linux（Nginx + systemd）服务器
 4. 编辑 `/etc/terra-console/env`，填好实际的 `TERRA_VHOST_DIR`、`TERRA_LOG_DIR`、`TERRA_TZ_OFFSET`、`TERRA_HOST_IP`、`TERRA_HOST_REGION`，重启 `terra-console` 与 `terra-console-traffic`，并立即触发一次 `terra-console-collect` 确认 `/var/lib/terra-console/state.json` 正常生成。
 5. 参考 `server/nginx-terra.conf.example` 为我的域名新增独立 Nginx HTTPS 站点配置（不要修改其他已有站点），申请或绑定 TLS 证书；修改前先备份，`nginx -t` 通过后再 `reload`。
 6. （可选）询问我是否需要下载免费的 DB-IP Lite GeoIP 数据库，解压并重命名为 dbip-city.mmdb 和 dbip-asn.mmdb，放到 `/opt/terra-console/geoip/` 后重启 terra-console-traffic。
-7. 【安全红线】不要把明文密码写进脚本或配置文件。部署完成后，请给出交互式设密命令 `sudo python3 /opt/terra-console/set_password.py user`，让我自己在终端输入口令。
-8. 最后分层验证并汇报结果：三个 systemd 服务状态、`/var/lib/terra-console/state.json` 是否生成、`https://<我的域名>/` 是否返回 200、`https://<我的域名>/api/state` 未登录是否返回 401，以及一键停用/回退命令。
+7. 【安全红线】不要把明文密码写进脚本或配置文件，也不要使用 showcase 演示参数作为生产凭据。部署完成后，请给出交互式设密命令 `sudo python3 /opt/terra-console/set_password.py admin`，让我自己在终端输入强口令。
+8. 最后运行 `sudo bash deploy/doctor.sh` 并分层验证汇报：三个 systemd 单元状态、`/var/lib/terra-console/state.json` 是否生成、`https://<我的域名>/` 是否返回 200、`https://<我的域名>/api/state` 未登录是否返回 401，以及一键停用/回退命令。
 ```
-
----
-
-## 扩展与二次开发
-
-服务端刻意只保留最基础的采集、日志解析与鉴权。需要更多能力时，可以直接读取 `/var/lib/terra-console/state.json` 和 `traffic/` 自行扩展，比如接入飞书、Telegram 等告警通知，或挂接自己的运维脚本。
-
----
-
-## 系统架构
-
-后端仅依赖 Python 3.9+ 标准库，前端为纯静态 ES Modules，不需要安装第三方包或执行打包构建。
-
-```mermaid
-flowchart LR
-  subgraph Client["浏览器客户端"]
-    UI["WebGL2 三维地球（深空 / 水墨）<br/>实时仪表与暗房控制层"]
-  end
-
-  subgraph Edge["Nginx 反向代理"]
-    NGX["TLS 1.2/1.3 · CSP / HSTS<br/>静态资源 /opt/terra-console/web<br/>auth_request → /api/auth"]
-  end
-
-  subgraph Backend["systemd 沙箱服务（Python 标准库）"]
-    APP["app.py · 127.0.0.1:8741<br/>ProtectSystem=strict · MemoryMax=64M<br/>鉴权与 O(64KB) 流式接口"]
-    COL["collect.py · 30s Timer<br/>发现 Nginx / systemd / Docker<br/>探活、证书与主机指标"]
-    TRF["traffic.py · PrivateNetwork=yes<br/>跟读 Nginx 日志 + 本地 MMDB<br/>每日随机盐 HMAC 脱敏"]
-  end
-
-  subgraph Data["本地状态目录"]
-    VAR["/var/lib/terra-console/<br/>state.json · metrics/ · traffic/"]
-  end
-
-  UI <-->|"HTTPS"| NGX
-  NGX <-->|"127.0.0.1:8741"| APP
-  APP -.->|"只读"| VAR
-  COL -->|"原子写入"| VAR
-  TRF -->|"追加脱敏事件"| VAR
-```
-
-### 设计要点
-
-| 方面 | 做法 |
-|---|---|
-| 后端依赖 | 仅用 Python 3.9+ 标准库，免 `pip` 与虚拟环境 |
-| 前端资源 | 原生 ES Modules 与内置预处理贴图，无外部 CDN 或构建步骤 |
-| 大流量内存控制 | `/api/traffic/day` 逐行流式输出并限流，配合 `MemoryMax=64M` 运行 |
-| 站点与探活稳定 | 持久化 `site_ids.json` 避免新增域名导致历史编号错位；配置读取异常时标为 `unknown` |
-| 日志隐私 | `traffic.py` 解析时即丢弃访问者 IP、请求路径与 UA 原文，访客编号用每日随机盐生成并跨日销毁 |
 
 ---
 
@@ -161,12 +133,12 @@ flowchart LR
 
 ### 环境要求
 
-- Linux（带 `systemd`、Python 3.9+、Nginx、`ss`、`openssl`）
-- 已有或可签发的 HTTPS 证书（如 Certbot、acme.sh）
+- Linux（含 `systemd`、Python 3.9+、Nginx、Bash、Git、`ss`、`openssl`）
+- 已解析域名及 HTTPS 证书（如 Certbot / acme.sh）
 
 ### 1. 修改服务器城市与时区（可选）
 
-编辑 [web/sites.js](web/sites.js) 中的 `PLACE`（默认上海、东八区）：
+编辑 [web/sites.js](web/sites.js) 中的 `PLACE`（默认上海、东八区；升级时请保留该修改，因安装脚本会整体替换部署的 `web/` 目录）：
 
 ```js
 export const PLACE = { city: '上海', lat: 31.23, lon: 121.47, tz: 'Asia/Shanghai', tzOff: 8 * 3600 };
@@ -180,33 +152,33 @@ cd terra-console
 sudo bash deploy/install.sh
 ```
 
-若本机 Nginx 运行用户不是 `www-data`（例如 RHEL/CentOS 或面板环境的 `nginx`、`www`），安装时加上环境变量：
+若本机 Nginx 运行用户不是 `www-data`（例如 `nginx`、`www`），可显式指定（未指定时脚本也会按 `www-data`/`nginx`/`www` 自动探测）：
 
 ```bash
 sudo TERRA_LOG_USER=nginx bash deploy/install.sh
 ```
 
-脚本会创建低权限系统用户 `terra-console`、生成会话签名密钥 `/etc/terra-console/secret`、复制文件到 `/opt/terra-console`，并启用 3 个 systemd 单元：
+安装脚本会创建低权限用户 `terra-console`、生成会话签名密钥 `/etc/terra-console/secret`、复制程序到 `/opt/terra-console`，并启用 3 个 systemd 单元：
 - `terra-console.service`（API 后端，仅监听 `127.0.0.1:8741`）
 - `terra-console-collect.timer`（每 30 秒采集主机资源、站点探活与证书余期）
 - `terra-console-traffic.service`（无网沙箱 `PrivateNetwork=yes`，常驻跟读 Nginx 日志）
 
 ### 3. 配置路径、口令与 HTTPS
 
-1. 编辑 `/etc/terra-console/env`，核对 `TERRA_VHOST_DIR`、`TERRA_LOG_DIR` 与 `TERRA_TZ_OFFSET`（单位是小时，例如前端 `tzOff: 8 * 3600` 对应后端 `8`），重启生效：
+1. 参照 [server/env.example](server/env.example) 编辑 `/etc/terra-console/env`，核对 `TERRA_VHOST_DIR`、`TERRA_LOG_DIR` 与 `TERRA_TZ_OFFSET`（单位为小时，例如前端 `tzOff: 8 * 3600` 对应 `8`），然后重启生效：
    ```bash
    sudo systemctl restart terra-console terra-console-traffic
    sudo systemctl start terra-console-collect
    ```
-2. 交互式设置登录账号与口令（示例账号密码为 `user` / `password`，正式部署建议改强口令；口令通过终端输入，不会留进命令历史）：
+2. 交互式设置生产登录账号与强口令（从终端标准输入读取，不进入命令历史；切勿使用展示包参数 `demo` / `terra`）：
    ```bash
-   sudo python3 /opt/terra-console/set_password.py user
+   sudo python3 /opt/terra-console/set_password.py admin
    ```
-3. 参考 [server/nginx-terra.conf.example](server/nginx-terra.conf.example) 配置域名与 HTTPS 证书并重载 Nginx：
+3. 参考 [server/nginx-terra.conf.example](server/nginx-terra.conf.example) 配置独立 Nginx 站点与 HTTPS 证书，校验后重载：
    ```bash
    sudo nginx -t && sudo systemctl reload nginx
    ```
-4. **（可选）开启地球访客弧线**：从 [DB-IP Lite](https://db-ip.com/db/lite.php) 下载免费的 `dbip-city-lite-*.mmdb` 和 `dbip-asn-lite-*.mmdb`，解压后分别命名为 `dbip-city.mmdb` 和 `dbip-asn.mmdb`，放到 `/opt/terra-console/geoip/`，然后执行 `sudo systemctl restart terra-console-traffic`。不放 GeoIP 库时其余监控照常运行。
+4. **（可选）开启地球访客弧线**：从 [DB-IP Lite](https://db-ip.com/db/lite.php) 下载免费的 `dbip-city-lite-*.mmdb` 和 `dbip-asn-lite-*.mmdb`，解压后重命名为 `dbip-city.mmdb` 与 `dbip-asn.mmdb` 放到 `/opt/terra-console/geoip/`，执行 `sudo systemctl restart terra-console-traffic`。两个库相互独立且均为可选，缺失时其余监控与访问统计照常运行。
 
 ### 4. 自定义站点展示（可选）
 
@@ -216,15 +188,70 @@ sudo TERRA_LOG_USER=nginx bash deploy/install.sh
 
 ## 安装诊断
 
-在服务器的仓库目录执行 `sudo bash deploy/doctor.sh`。脚本只读检查面板、采集定时器、访问流水服务及两个地理库。退出码 0 表示检查通过，1 表示服务异常或无法确认，2 表示仅地理库有警告。若修改了库目录，请显式传入 `sudo TERRA_GEO_DIR=/实际路径 bash deploy/doctor.sh`。
+在服务器的仓库目录执行：
 
-**看不到访问弧线？** 先检查访问流水服务是否运行，再确认有新请求写入配置的 Nginx 日志。城市库提供位置，ASN 库提供网络组织信息，两者独立可选。缺库时仍可统计访问。补齐文件并重启流水服务后，用新请求验证，已写入的历史记录不会自动补全位置。脚本按执行用户权限检查文件，仍需确认日志服务用户可以读取。
+```bash
+sudo bash deploy/doctor.sh
+```
 
-## 安全机制
+脚本只读检查面板服务、采集定时器、访问流水服务及两个 GeoIP 库。退出码：`0` 正常，`1` 服务异常或无法确认，`2` 仅 GeoIP 有警告。自定义目录时请显式传入 `sudo TERRA_GEO_DIR=/实际路径 bash deploy/doctor.sh`。
 
-- 登录口令采用 PBKDF2-HMAC-SHA256（600,000 次迭代，常数时间比对），会话使用 HMAC-SHA256 签名的 `HttpOnly + Secure + SameSite=Lax` Cookie。登录限速在口令计算前记账（10 分钟失败 5 次锁定 10 分钟），重设口令会立即作废旧会话。
-- `terra-console.service` 以全盘只读（`ProtectSystem=strict`）运行且仅监听本机回环；`terra-console-traffic.service` 禁用网络（`PrivateNetwork=yes`），只允许向 `/var/lib/terra-console/traffic` 写入脱敏记录。
-- 静态前端不含任何服务器或站点数据，所有 `/api/*` 接口均受 Nginx `auth_request` 与后端会话校验双层保护。
+**看不到访问弧线？** 依次确认：`terra-console-traffic.service` 运行中 → Nginx 访问日志有来自公网 IP 的新请求 → `dbip-city.mmdb` 存在且对日志读取用户可读。补齐 GeoIP 库并重启流水服务后，请用新请求验证（已写入的历史记录不会自动补全位置）。
+
+---
+
+## 系统架构与安全机制
+
+后端仅依赖 Python 3.9+ 标准库，前端为纯静态 ES Modules，无需构建工具或第三方 CDN。需要告警通知或自定义联动时，可直接消费 `/var/lib/terra-console/state.json` 与 `traffic/` 扩展，服务端核心保持精简。
+
+```mermaid
+flowchart LR
+  subgraph Client["浏览器客户端"]
+    UI["WebGL2 三维地球（深空 / 水墨）<br/>实时仪表与暗房控制层"]
+  end
+
+  subgraph Edge["Nginx 反向代理"]
+    NGX["TLS 1.2/1.3 · CSP / HSTS · limit_req<br/>静态资源 /opt/terra-console/web<br/>auth_request → /api/auth"]
+  end
+
+  subgraph Backend["systemd 服务（Python 标准库）"]
+    APP["app.py · 127.0.0.1:8741<br/>ProtectSystem=strict · MemoryMax=64M<br/>鉴权、请求校验与 O(64KB) 流式接口"]
+    COL["collect.py · 30s Timer<br/>发现 Nginx / systemd / Docker<br/>探活、证书与主机指标"]
+    TRF["traffic.py · PrivateNetwork=yes<br/>跟读 Nginx 日志 + 本地 MMDB<br/>每日随机盐 HMAC 脱敏"]
+  end
+
+  subgraph Data["本地状态目录"]
+    VAR["/var/lib/terra-console/<br/>state.json · cache.json · metrics/ · traffic/"]
+  end
+
+  UI <-->|"HTTPS"| NGX
+  NGX <-->|"127.0.0.1:8741"| APP
+  APP -.->|"只读"| VAR
+  COL -->|"原子写入"| VAR
+  TRF -->|"追加脱敏事件"| VAR
+```
+
+### 关键设计与安全基线
+
+| 方面 | 实现方式 |
+|---|---|
+| 认证与会话 | PBKDF2-HMAC-SHA256（`set_password.py` 默认 600,000 轮，服务端强制校验下限 310,000 轮），HMAC-SHA256 签名 Cookie（`HttpOnly + Secure + SameSite=Lax`），支持 `POST /api/logout` 进程内吊销与改密全量失效旧会话 |
+| 限速与请求校验 | Nginx 前置登录限速（`10r/m`，`burst=5`）+ 后端 PBKDF2 前记账锁定（10 分钟失败 5 次锁 10 分钟）；路由/查询参数/登录字段严格白名单、同源校验、可信反代 IP 规范化（`TERRA_TRUSTED_PROXIES`）与请求走私边界防护 |
+| 最小权限与内存 | `terra-console.service` 全盘只读且仅监听回环（`MemoryMax=64M`）；`/api/traffic/day` 按 O(64 KB) 恒定内存流式输出并限流（并发上限 4）；`terra-console-traffic.service` 断网沙箱运行（`PrivateNetwork=yes`） |
+| 发现稳定与日志隐私 | 通过 `cache.json["site_ids"]` 持久化站点 ID，配置读失败标为 `unknown` 且不触发虚假恢复；`traffic.py` 解析时即丢弃访问者 IP、请求路径与 UA 原文，访客编号以每日随机盐生成并跨日销毁 |
+
+完整的服务端与反向代理安全边界见 [docs/selfhost-guard.md](docs/selfhost-guard.md)。
+
+---
+
+## 已知限制
+
+- **目标平台**：自托管服务端仅面向 Linux + systemd + Nginx 环境；前端界面目前为简体中文。
+- **采集权限**：`terra-console-collect.service` 以 root 定时执行以读取宿主机指标、端口、证书与容器状态；API 与日志流水服务分别以低权限与无网沙箱隔离运行。
+- **GeoIP 定位**：访客弧线坐标由 IP 经本地 MMDB 估算，受代理与 IP 库精度影响。
+- **会话吊销边界**：`POST /api/logout` 吊销表保存在进程内存中，服务重启后清空；如需跨重启永久作废全部历史会话，重新运行 `set_password.py` 即可。
+- **隐私模式边界**：开启 `P` 隐私模式后，IPv4 前两段、主机地域标识、访客来源城市/ASN 与右上角 SSH 失败次数仍会显示，对外分享截图前建议复核。
+- **多节点支持**：[web/nodes.js](web/nodes.js) 目前仅为独立多节点数据模型，尚未接入采集与前端界面。
 
 ---
 
@@ -234,49 +261,64 @@ sudo TERRA_LOG_USER=nginx bash deploy/install.sh
 <summary>展开查看文件说明</summary>
 
 ```text
-web/                        纯静态前端（无打包、无外部 CDN）
+web/                        纯静态自托管前端（无打包、无外部 CDN）
   index.html                入口页与银河星空登录壳层
   globe.js / styles.js      WebGL2 地球引擎与深空/水墨着色器
-  feed.js / sites.js        后端数据轮询（后台自动降频）与城市/时区配置
+  feed.js / sites.js        真实后端轮询（后台自动降频）与城市/时区配置
   board.js / rig.js         右栏站点状态与左栏主机 2×2 实时指标
-  terra-ctrl.css            无框暗房控制层样式
+  calendar.js / sky.js      24h 日历热力图与太阳/星空计算
+  favicon.js / terra-favicon.png
+                            透明边缘写实地球图标与停机红点提示
+  terra-ctrl.css            无框纯半透明暗房控制层样式
   terra-studio.js / studio/ 满屏沉浸模式、独立时钟、画质策略与 PWA 图标
+  nodes.js                  独立多节点数据模型（尚未接入采集与界面）
 server/                     Python 标准库服务端
-  app.py                    鉴权、状态与流式访问流水 HTTP API（127.0.0.1:8741）
+  app.py                    鉴权、请求校验、状态与流式访问流水 API（127.0.0.1:8741）
   collect.py                每 30 秒采集主机资源、站点探活、证书与指标历史
   discover.py               Nginx vhost 与 systemd 自建服务自动发现
-  traffic.py / mmdb.py      常驻跟读 Nginx 日志并查本地 GeoIP 生成脱敏事件流
+  traffic.py / mmdb.py      常驻跟读 Nginx 日志并查本地 MMDB 生成脱敏事件流
   set_password.py           交互式 PBKDF2 口令设置工具
   env.example               环境变量模板
   overrides.example.json    站点排序、展示名、防火墙端口与服务别名示例
   nginx-terra.conf.example  Nginx 反向代理与 auth_request 鉴权配置模板
   terra-console*.{service,timer}
-                            最小权限 systemd 服务与定时器单元
+                            systemd 服务与定时器单元
 deploy/
   install.sh                目标服务器幂等安装脚本
+  doctor.sh                 目标主机只读安装诊断脚本
   check.sh                  本地语法、前端完整性与全量单测校验
-tools/globe/                本地开发服务器（dev.py）与地图素材工具
-tests/                      Python 单元测试、随机属性测试与浏览器端到端契约测试
-docs/media/                 README 演示视频、动图与展示图
+showcase/                   完全隔离的独立静态公开展示包（构建脚本、合成场景与测试）
+docs/
+  selfhost-guard.md         自托管防御性安全基线文档
+  media/                    README 演示视频、动图与展示图
+tools/globe/                本地开发服务器（dev.py）与地图素材预处理工具
+tests/                      Python 单元测试、安全护栏测试、属性测试与浏览器契约测试
 ```
 
 </details>
 
 ---
 
-## 本地开发与校验
+## 本地开发与验证
 
 ```bash
-# 语法检查、前端完整性校验、JS 单测与 Python 单元测试
+# 1. 全量语法、前端完整性、JS 单测与 Python 单元测试（含自托管安全护栏与默认属性测试）
 bash deploy/check.sh
 
-# 加大随机属性测试轮数
+# 2. 单独运行自托管安全护栏测试 / 加大随机属性测试轮数
+python3 -m unittest tests.test_showcase_guard -v
 PROP_N=2000 python3 -m unittest tests.test_properties
 
-# 浏览器端到端契约测试（需本机 Chrome 与 playwright-core）
+# 3. 浏览器端到端契约与沉浸模式测试（需本机 Chrome 与 playwright-core，可用 PLAYWRIGHT_CORE 指定路径）
 node tests/terra-contract.mjs
+node tests/terra-studio.mjs
 
-# 本地预览（可自行准备 scratch/state.json、scratch/traffic、scratch/metrics）
+# 4. 独立静态展示包：构建、合成场景单测与浏览器隔离验收
+python3 showcase/build.py
+node showcase/tests/scenarios.mjs
+node showcase/tests/demo-browser.mjs
+
+# 5. 自托管前端本地联调（可自行准备 scratch/state.json、scratch/traffic、scratch/metrics，启动后访问 http://127.0.0.1:8899/）
 python3 tools/globe/dev.py --port 8899
 ```
 
@@ -284,10 +326,10 @@ python3 tools/globe/dev.py --port 8899
 
 ## 致谢与数据许可
 
-- 地表与云层贴图基于 NASA Blue Marble / Visible Earth 及 Solar System Scope（CC BY 4.0）预处理。
+- 地表与云层贴图基于 NASA Blue Marble / Visible Earth 及 [Solar System Scope](https://www.solarsystemscope.com/textures/)（CC BY 4.0）预处理。
 - 星空与银河贴图基于 NASA SVS Deep Star Maps 2020 预处理。
 - 若启用访客定位弧线，需按 DB-IP Lite 许可在页面保留归属说明（已内置于页脚）。
 
 ## License
 
-[MIT + No Capture License (MITNC-1.1)](LICENSE)（原名 MIT + No Claude，来源 [the-shop/mitnc](https://github.com/the-shop/mitnc)，Source-Available 协议）
+本项目采用源码公开（Source-Available，非 OSI 开源）协议：[MIT + No Capture License (MITNC-1.1)](LICENSE)（SPDX: `LicenseRef-MITNC-1.1`，来源 [the-shop/mitnc](https://github.com/the-shop/mitnc)）。复用或再分发前请查阅协议中的适用范围与限制条款。
