@@ -33,9 +33,9 @@ Terra Console 是一个部署在自有 Linux（Nginx + systemd）服务器上的
 ## 动态演示
 
 <div align="center">
-  <img src="docs/media/terra-demo.webp" alt="Terra Console 动态演示：深空地球、暗房控制层、水墨主题、满屏沉浸时钟与隐私脱敏" width="100%" />
+  <img src="docs/media/terra-demo.webp" alt="Terra Console 动态演示：星空序幕、深空地球、暗房控制层、水墨主题、满屏沉浸时钟与隐私脱敏" width="100%" />
   <br />
-  <sub>深空三维地球与访问弧线 → 暗房控制层（<code>.</code>） → 水墨主题（<code>2</code>） → 满屏沉浸与独立时钟（<code>F</code>） → 隐私模式（<code>P</code>）</sub>
+  <sub>星空序幕一键进入体验 → 深空三维地球与访问弧线 → 零磨砂暗房控制层（<code>.</code>） → 水墨主题（<code>2</code>） → 满屏沉浸与独立时钟（<code>F</code>） → 隐私模式（<code>P</code>）</sub>
   <br />
   <sub>预览图与演示视频由本地合成测试流录制，不含真实线上主机数据。</sub>
   <br />
@@ -56,12 +56,10 @@ Terra Console 是一个部署在自有 Linux（Nginx + systemd）服务器上的
 
 ### 暗房控制层与满屏沉浸
 
-主机资源（CPU、内存、网络、磁盘、内存占用、端口、服务）、三维地球、站点状态与实时流水同屏呈现。点击左上角 **Terra** 或按 `.` 呼出无边框暗房控制层，可调画法、隐私、画质、自动沉浸、沉浸保留项与辅助项（异常自动唤醒、屏幕常亮）；按 `F` 隐藏周边栏进入满屏沉浸，可选仅留地球或叠加底部独立时间。
+主机资源（CPU、内存、网络、磁盘、内存占用、端口、服务）、三维地球、站点状态与实时流水同屏呈现。点击左上角 **Terra** 或按 `.` 呼出无边框、零磨砂中心径向暗幕控制层——打开时自动隐藏周边数据栏，仅保留清晰地球、星空与居中控制项，可调画法、隐私、画质、自动沉浸、沉浸保留项与辅助项（异常自动唤醒、屏幕常亮）；按 `F` 隐藏周边栏进入满屏沉浸，可选仅留地球或叠加底部独立时间。
 
 <p align="center">
-  <img src="docs/media/darkroom-immersion-showcase.webp" alt="暗房控制层与满屏沉浸模式" width="100%" />
-  <br />
-  <sub>注：当前版本控制层已改为纯半透明无背景模糊遮罩，旧截图中控制层背景模糊将在后续重录时同步更新。</sub>
+  <img src="docs/media/darkroom-immersion-showcase.webp" alt="零磨砂中心径向暗幕控制层与满屏星海沉浸模式" width="100%" />
 </p>
 
 ### 鉴权锁屏与隐私模式
@@ -170,7 +168,7 @@ sudo TERRA_LOG_USER=nginx bash deploy/install.sh
    sudo systemctl restart terra-console terra-console-traffic
    sudo systemctl start terra-console-collect
    ```
-2. 交互式设置生产登录账号与强口令（从终端标准输入读取，不进入命令历史；切勿使用展示包参数 `demo` / `terra`）：
+2. 交互式设置生产登录账号与强口令（从终端标准输入读取，不进入命令历史）：
    ```bash
    sudo python3 /opt/terra-console/set_password.py admin
    ```
@@ -269,7 +267,7 @@ web/                        纯静态自托管前端（无打包、无外部 CDN
   calendar.js / sky.js      24h 日历热力图与太阳/星空计算
   favicon.js / terra-favicon.png
                             透明边缘写实地球图标与停机红点提示
-  terra-ctrl.css            无框纯半透明暗房控制层样式
+  terra-ctrl.css            无框零磨砂中心径向暗幕控制层样式
   terra-studio.js / studio/ 满屏沉浸模式、独立时钟、画质策略与 PWA 图标
   nodes.js                  独立多节点数据模型（尚未接入采集与界面）
 server/                     Python 标准库服务端

@@ -16,12 +16,10 @@ The dashboard UI is currently in Simplified Chinese. Preview media in `docs/medi
 
 - Press **1** for the real-time daylight globe (`deep`) or **2** for the ink landscape (`ink`). Press **F** to hide the panels for full-screen immersion with an optional bottom clock.
 - Open the calendar to replay any recorded day. Press **Space** to pause/resume, **←** / **→** to step 10 minutes (**Shift + ←/→** for 1 hour), or arrow keys inside the calendar.
-- Click **Terra** or press **.** to open the frameless, translucent (blur-free) control overlay for theme, privacy, rendering quality, idle immersion and wake-lock settings. Press **P** to mask site names, service labels, ports and the last two IPv4 octets before sharing your screen.
+- Click **Terra** or press **.** to open the frameless, blur-free control overlay with a center radial scrim that hides surrounding panels to keep the globe and starfield clear, covering theme, privacy, rendering quality, idle immersion and wake-lock settings. Press **P** to mask site names, service labels, ports and the last two IPv4 octets before sharing your screen.
 - Monitor CPU, memory, network, disk, ports, systemd units, Docker containers and TLS certificate expiry on a 30-second collection cycle.
 
 [Compare the two themes](docs/media/dual-theme-showcase.webp) · [View controls & immersion](docs/media/darkroom-immersion-showcase.webp) · [View lock screen & privacy mode](docs/media/security-privacy-showcase.webp)
-
-*(Note: the control overlay in the current codebase uses a flat translucent scrim without backdrop blur; older preview captures showing backdrop blur will be refreshed.)*
 
 ## Preview offline showcase
 
@@ -59,7 +57,7 @@ If your Nginx log reader account is not `www-data`, specify it explicitly (for e
 
 Edit `/etc/terra-console/env` using [server/env.example](server/env.example) as reference. Set `TERRA_VHOST_DIR`, `TERRA_LOG_DIR` and `TERRA_TZ_OFFSET` in **hours** (for example `8` for UTC+8, matching `28800` in `PLACE.tzOff`).
 
-Apply settings and create your production credentials interactively from stdin (never reuse the showcase `demo` / `terra` values):
+Apply settings and create your production credentials interactively from stdin:
 
 ```bash
 sudo systemctl restart terra-console terra-console-traffic
