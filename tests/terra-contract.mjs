@@ -147,20 +147,24 @@ try {
   check('控制中心状态行仅含真实渲染指标且无多余提示', osdClean.eyebrow.length > 0 && !osdClean.hasHint && !osdClean.hasTerraPrefix, JSON.stringify(osdClean));
   const readCtrlBackdrop = () => page.evaluate(() => {
     const cs = getComputedStyle(document.getElementById('ctrl-pop'));
+    const rigCs = getComputedStyle(document.getElementById('rig'));
     return {
       bg: cs.backgroundColor,
+      bgImg: cs.backgroundImage,
       bf: cs.backdropFilter || 'none',
       wbf: cs.webkitBackdropFilter || 'none',
       transition: cs.transitionProperty,
+      ctrlOpen: document.documentElement.classList.contains('ctrl-open'),
+      rigOp: rigCs.opacity,
     };
   });
   const deepCtrl = await readCtrlBackdrop();
-  check('深空主题控制中心为纯半透明背景且无磨砂模糊', deepCtrl.bf === 'none' && deepCtrl.wbf === 'none' && deepCtrl.bg === 'rgba(4, 6, 10, 0.46)' && deepCtrl.transition.includes('opacity'), JSON.stringify(deepCtrl));
+  check('深空主题控制中心为无磨砂径向暗幕且隐藏周边数据', deepCtrl.bf === 'none' && deepCtrl.wbf === 'none' && deepCtrl.bgImg.includes('radial-gradient') && deepCtrl.bgImg.includes('rgba(8, 8, 8, 0.76)') && deepCtrl.ctrlOpen && deepCtrl.rigOp === '0' && deepCtrl.transition.includes('opacity'), JSON.stringify(deepCtrl));
   await page.keyboard.press('2');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'ink', { timeout: 3000 });
   check('按 2 切换至水墨主题', (await page.evaluate(() => document.documentElement.dataset.style)) === 'ink');
   const inkCtrl = await readCtrlBackdrop();
-  check('水墨主题控制中心为纯半透明背景且无磨砂模糊', inkCtrl.bf === 'none' && inkCtrl.wbf === 'none' && inkCtrl.bg === 'rgba(238, 233, 222, 0.76)', JSON.stringify(inkCtrl));
+  check('水墨主题控制中心为无磨砂径向宣纸幕且隐藏周边数据', inkCtrl.bf === 'none' && inkCtrl.wbf === 'none' && inkCtrl.bgImg.includes('radial-gradient') && inkCtrl.bgImg.includes('rgba(238, 233, 222, 0.9)') && inkCtrl.ctrlOpen && inkCtrl.rigOp === '0', JSON.stringify(inkCtrl));
   await page.keyboard.press('1');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'deep', { timeout: 3000 });
   check('按 1 切换回深空主题', (await page.evaluate(() => document.documentElement.dataset.style)) === 'deep');

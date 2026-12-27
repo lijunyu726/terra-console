@@ -30,15 +30,15 @@ html[data-style=ink] .ctrl-btn[aria-expanded="true"] {
 }
 body.economy .ctrl-btn .eco-dot { opacity: 1; }
 
-/* ── 全屏暗房微暗护幕：完全无框、无卡片、无盒子 ── */
+/* ── 全屏暗房微暗护幕：完全无框、无卡片、无盒子、零磨砂（中心径向加深托底，外围保持清晰地球与星空） ── */
 .ctrl-pop {
-  --osd-scrim: rgba(4, 6, 10, .46);
-  --osd-fg: rgba(238, 242, 248, .94);
-  --osd-muted: rgba(176, 184, 198, .58);
-  --osd-dim: rgba(176, 184, 198, .38);
-  --osd-hover: rgba(255, 255, 255, .98);
+  --osd-scrim: radial-gradient(ellipse 56% 52% at 50% 50%, rgba(8, 8, 8, .76) 0%, rgba(8, 8, 8, .60) 48%, rgba(8, 8, 8, .44) 100%);
+  --osd-fg: rgba(248, 245, 238, .96);
+  --osd-muted: rgba(237, 233, 224, .80);
+  --osd-dim: rgba(237, 233, 224, .54);
+  --osd-hover: #fffdf8;
   --osd-accent: #d9a76a;
-  --osd-shadow: 0 1px 14px rgba(0, 0, 0, .55);
+  --osd-shadow: 0 1px 14px rgba(0, 0, 0, .65);
 
   position: fixed;
   inset: 0;
@@ -58,13 +58,21 @@ body.economy .ctrl-btn .eco-dot { opacity: 1; }
 }
 
 html[data-style=ink] .ctrl-pop {
-  --osd-scrim: rgba(238, 233, 222, .76);
-  --osd-fg: rgba(26, 24, 21, .92);
-  --osd-muted: rgba(68, 62, 54, .56);
-  --osd-dim: rgba(68, 62, 54, .36);
+  --osd-scrim: radial-gradient(ellipse 56% 52% at 50% 50%, rgba(238, 233, 222, .90) 0%, rgba(238, 233, 222, .78) 52%, rgba(238, 233, 222, .66) 100%);
+  --osd-fg: rgba(26, 24, 21, .95);
+  --osd-muted: rgba(58, 52, 44, .74);
+  --osd-dim: rgba(58, 52, 44, .48);
   --osd-hover: rgba(16, 14, 12, .98);
-  --osd-accent: var(--seal, #a83c2c);
-  --osd-shadow: 0 1px 12px rgba(242, 238, 230, .72);
+  --osd-accent: #9b5a2b;
+  --osd-shadow: 0 1px 12px rgba(242, 238, 230, .82);
+}
+
+/* 设置层打开时彻底隐藏周边数据与刊头，只保留清晰地球、星空与居中设置项 */
+html.ctrl-open :is(.mast, .rig, .side, .deck, .cap, .card, .cal) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .18s cubic-bezier(.22, 1, .36, 1), visibility .18s;
 }
 
 .ctrl-pop[hidden] {

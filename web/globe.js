@@ -2510,12 +2510,14 @@ window.__globe = {
     if (!ctrlPop || ctrlPop.hidden) return;
     fpsRun++;
     ctrlPop.hidden = true;
+    document.documentElement.classList.remove('ctrl-open');
     ctrlBtn?.setAttribute('aria-expanded', 'false');
   }
   function openControl() {
     if (locked || !ctrlPop) return;
     sync();
     ctrlPop.hidden = false;
+    document.documentElement.classList.add('ctrl-open');
     ctrlBtn?.setAttribute('aria-expanded', 'true');
     const token = ++fpsRun;
     runFpsLoop(token);

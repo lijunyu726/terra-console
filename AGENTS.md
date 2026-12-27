@@ -10,7 +10,7 @@
   - 独立公开展示包仅存在于 `showcase/`，通过白名单从 `web/` 只读复制资产构建至 `showcase/dist/`，零 `/api/` 与外网请求；序幕页无账号口令输入框，点击「进入体验」（或按 `Enter`）直接进入离线合成演示，严禁混入生产逻辑。
 - **视觉语法与前端边界**：
   - 首页以三维数字地球为中心，保留 `deep`（深空）与 `ink`（水墨）双主题，统一消费 `web/globe.css` 与 `web/styles.js` 定义的双主题 `--ui-*` Token（直角设计，状态圆点除外）。
-  - 暗房控制层 `#ctrl-pop`（`web/terra-ctrl.css`）保持无边框纯半透明遮罩（深空 `rgba(4, 6, 10, .46)` / 水墨 `rgba(238, 233, 222, .76)`），**禁止恢复 `backdrop-filter`**（由 `tests/terra-contract.mjs` 断言锁定）。
+  - 暗房控制层 `#ctrl-pop`（`web/terra-ctrl.css`）保持无边框纯半透明中心径向暗幕（深空中心 `rgba(8, 8, 8, .76)` 至外围 `.44` / 水墨中心 `rgba(238, 233, 222, .90)` 至外围 `.66`），打开时彻底隐藏周边数据（`html.ctrl-open`），**禁止恢复 `backdrop-filter`**（由 `tests/terra-contract.mjs` 断言锁定）。
   - `web/terra-studio.js` 负责闲置/手动沉浸模式、独立时钟、画质策略与动态注入 `studio/manifest.json`；仅在 `localStorage['terra-studio']` 持久化显示偏好，**禁止引入 Service Worker 或缓存监控数据**（由 `tests/test_terra_studio.py` 锁定）。
   - 标签页图标（`web/favicon.js`）使用静态透明边缘写实地球 `web/terra-favicon.png?v=1`，仅在站点停机时通过 Canvas 叠加主题色告警红点。
 - **位置与时区单一真相源**：前端仅在 `web/sites.js` 的 `PLACE` 定义城市、坐标与时区偏移（秒）；服务端通过 `TERRA_TZ_OFFSET`（小时）保持一致，不在业务代码中写死真实域名、公网 IP 或个人路径。
