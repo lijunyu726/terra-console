@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="panel.css">
 <link rel="stylesheet" href="terra-filter.css">
 <link rel="stylesheet" href="terra-ctrl.css">
+<link rel="stylesheet" href="inspector.css">
 <!-- 地图素材（约 2 MB）和深空先显示的小星图在这里就开始下，不等 globe.js 下完、解析完 -->
 <link rel="preload" href="land-points.bin" as="fetch" crossorigin>
 <link rel="preload" href="land-attr.bin" as="fetch" crossorigin>
@@ -47,6 +48,12 @@
   <div class="tally" id="tally"></div>
   <div class="legend" id="legend" aria-hidden="true"></div>
 </header>
+
+<nav class="inspect-launch" aria-label="分析工具" id="inspect-launch">
+  <button type="button" data-view="flow" aria-haspopup="dialog"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 13.5 6 9l3 2.5 7-8M11.5 3.5H16V8"/></svg>访问</button>
+  <button type="button" data-view="health" aria-haspopup="dialog"><svg viewBox="0 0 18 18" aria-hidden="true"><rect x="2" y="2.5" width="14" height="5" rx="1"/><rect x="2" y="10.5" width="14" height="5" rx="1"/><path d="M5 5h1M5 13h1"/></svg>主机</button>
+  <button type="button" data-view="find" aria-label="搜索功能" aria-keyshortcuts="Meta+k Control+k" aria-haspopup="dialog"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4 4"/></svg><kbd>⌘K</kbd></button>
+</nav>
 
 <aside class="side">
   <section class="board" id="board" aria-label="站点与服务器状态"></section>

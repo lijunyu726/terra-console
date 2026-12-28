@@ -186,11 +186,10 @@ body.swap .rig{opacity:0!important;transition-duration:.28s}
 .rig.scroll.up{--mt:transparent}.rig.scroll.dn{--mb:transparent}
 /* 桌面：左栏一直能顺滑地上下滚（不等 fit() 切 .scroll），滚动条藏起来；底部已清空只留单一时间轴 .deck，下沿留出呼吸空间 */
 @media (min-width:761px){
-  .rig{bottom:88px;padding-bottom:20px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .rig{bottom:114px;padding-bottom:12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
   .rig.scroll{scrollbar-width:none;padding-right:0}
   .rig::-webkit-scrollbar{display:none}
 }
-@media (min-width:761px) and (max-height:800px){ .rig{bottom:74px} }
 .rig .pgs{display:flex;gap:18px;margin-top:7px;font-size:11px;color:var(--dim)}
 .rig .pg b{font:400 12px var(--mono);color:var(--ink);margin-left:2px}
 .rig button.pg{color:var(--dim);transition:color .2s}

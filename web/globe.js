@@ -7,6 +7,7 @@
 import { STYLES, styleById } from './styles.js';
 import { SKY, SKY_GMST, SKY_RECT, skyBasis } from './sky.js';
 import { hitArc } from './arc-hit.js';
+import { emptyDay, countEvent, siteChanges } from './live-summary.js';
 import { boot as bootFeed, unlock as unlockFeed, logout, startLive, startState, startDays, dayKey, dayStart, prepare, byTp, playTime, isBot, many5xx, bad5xx, HOST } from './feed.js';
 import { createBoard, liveRows, siteStatus, span, whyDown } from './board.js';
 import { createCalendar } from './calendar.js';
@@ -470,7 +471,7 @@ if (!GL_OK) {
   const note = document.createElement('p');
   note.id = 'gl-fallback';
   note.style.cssText = 'position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);margin:0;padding:8px 14px;border:1px solid var(--ui-edge,rgba(255,255,255,.16));font:12px/1.6 var(--sans);color:var(--dim,#9ab);pointer-events:none;text-align:center;z-index:2';
-  note.textContent = 'WebGL2 不可用 · 已切至纯状态运维视图（监控、告警与诊断正常可用）';
+  note.textContent = '浏览器无法绘制地球，仍可查看访问与主机数据';
   document.body.append(note);
 } else {
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; });
@@ -958,14 +959,14 @@ const hud = document.getElementById('hud'), hx = hud.getContext('2d');
 let W = 0, H = 0, DPR = 1, mobile = false, layout = { cx: 0, cy: 0, r: 0 };
 const FOV = 26 * D2R;
 // 桌面：球连同外圈（最大 1.26 倍半径）和圈外的站名，上下都要让开刊头之外的说明行（底部 96px）；
-// 手机：球放在刊头下沿和底部列表（固定高 SIDE_H_M）之间的正中，外圈不压刊头的计数行
-const SIDE_H_M = 176;
-let mastBottom = 0;
+// 手机按实际可见区域居中，短屏会折叠下方的机器榜。
+let mastBottom = 0, sideTop = 0;
 function relayout() {
   if (mobile) {
     mastBottom = document.querySelector('.mast')?.getBoundingClientRect().bottom || 150;
-    const top = mastBottom + 6, bottom = H - 72;
-    const r = Math.max(80, Math.min(W * 0.39, (W / 2 - 26) / 1.26, (bottom - top) / 2 / 1.26 - 12));
+    sideTop = document.querySelector('.side').getBoundingClientRect().top;
+    const top = mastBottom + 6, bottom = sideTop;
+    const r = Math.max(64, Math.min(W * 0.39, (W / 2 - 26) / 1.26, (bottom - top) / 2.16 - 6));
     layout = { cx: W / 2, cy: (top + bottom) / 2, r };
   } else {
     // 左栏（刊头 + 服务器，到 360px）和右栏（站、人，宽 300 + 边距）中间是地球：
@@ -1240,12 +1241,10 @@ const mdOf = k => `${+k.slice(5, 7)}月${+k.slice(8, 10)}日`;
 // 今天的汇总（日历今天那一格、状态层的“今日请求”）：按 traffic.py 的口径自己数，不等十分钟一次的 days.json
 function addSum(s, ppl, e) {
   if (!(e.site in s.sites)) seeSites([e.site]);
-  s.req++; s.sites[e.site] = (s.sites[e.site] || 0) + 1;
-  if (e.st >= 500) { s.s5++; s.h5[Math.floor(((e.t + PLACE.tzOff) % 86400) / 3600)]++; }
-  if (!isBot(e)) { ppl.add(e.v); s.people = ppl.size; }
+  countEvent(s, ppl, e, isBot(e), PLACE.tzOff);
 }
 function sumToday() {
-  today.sum = { req: 0, people: 0, s5: 0, h5: Array(24).fill(0), sites: {} }; today.ppl = new Set();
+  today.sum = emptyDay(); today.ppl = new Set();
   for (const e of today.events) addSum(today.sum, today.ppl, e);
 }
 
@@ -1981,6 +1980,7 @@ function refreshAlert(now = nowS()) {
       alarm = true;
       html = `<p class="al-down"><b>${names(down)} 停机</b>${down[0].s.down_since ? `<span>已持续 ${span(now - down[0].s.down_since)}</span>` : ''}</p><p class="al-why">${esc(whyDown(down[0].s, true))}${down.length > 1 ? ` · 另有 ${down.length - 1} 个站点停机` : ''}</p>`;
     } else if (state?.sites) html = `<p class="al-ok"><i></i>${siteStatus(rs)}${slow.length ? `<span class="warn"> · ${names(slow)} 响应慢</span>` : ''}</p>`;
+    if (DOWN.size > down.length) html += '<p class="al-stale">此前停机的站点仍待复测</p>';
     if (age != null && age > 180) html += `<p class="al-stale">最近一次采集在 ${span(age)}前<span>，站点状态可能已过时</span></p>`;
   } else {
     const ids = [...new Set(downBars.map(d => d.site))];
@@ -2032,12 +2032,13 @@ function applyState(st, quiet) {
   setSites(st.sites);
   for (const k of Object.keys(siteState)) delete siteState[k];
   for (const s of st.sites || []) siteState[s.name] = s;
-  const was = new Set(DOWN); DOWN.clear();
-  for (const s of st.sites || []) if (s.state === 'down') DOWN.add(s.name);
+  const was = new Set(DOWN), next = siteChanges(was, st.sites);
+  DOWN.clear();
+  for (const id of next.down) DOWN.add(id);
   setFavicon({ bad: DOWN.size > 0 });
   if (!quiet) {
     for (const id of DOWN) if (!was.has(id)) propose('down', 5, '停机', downText(id), null);
-    for (const id of was) if (!DOWN.has(id)) propose('down', 4, '恢复', `「${siteZh(id)}」已恢复。`, null);
+    for (const id of next.restored) propose('down', 4, '恢复', `「${siteZh(id)}」已恢复。`, null);
   }
   if (T0) dayMarks();
   panelsDirty = true;
@@ -2198,7 +2199,7 @@ function drawHud(S, clip) {
   const placed = [homeBox], mb = homeVis && h.markBox?.(G);
   if (mb) placed.push(mb);                 // 画法在上海旁边放的东西（水墨的印）：弧的出处和城市名都让开
   if (!mobile) placed.push([W - 330, 0, 330, H], [0, 0, 330, 260]);
-  else placed.push([0, 0, W, mastBottom + 4], [0, H - 96 - SIDE_H_M, W, H]);
+  else placed.push([0, 0, W, mastBottom + 4], [0, sideTop - 14, W, H]);
   const labeled = arcLabels(G, placed);
   hx.save(); if (h.shadow) { hx.shadowColor = h.shadow; hx.shadowBlur = 6; }
   const recent = clockNow < quietLabelsUntil ? [] : [...cities.values()].filter(c => !c.home && !labeled.has(c) && (clockNow - c.last < 5200 || (hover && hover.c === c)) && facing(c.v) > 0.05 && !(pick && pick.c === c))
@@ -2458,6 +2459,7 @@ let prevFrame = performance.now(), lastCard = 0, rafId = 0, hiddenAt = 0, frameG
 const ECO_GAP = 48, REDUCED_GAP = 42;   // 省电 ~20.8fps；减弱动画静止 ~24fps
 const isPageHidden = () => document.visibilityState === 'hidden' || document.hidden;
 function targetFrameGap() {
+  if (document.documentElement.classList.contains('inspecting')) return ECO_GAP;
   if (document.body.classList.contains('economy')) return ECO_GAP;
   const interacting = dragging || ptrs.size > 0 || userActive();
   const T = layoutTarget(), capT = 3.2;
@@ -2560,11 +2562,12 @@ function goLive(cursor, delay) {
   const qd = /^\d{4}-\d{2}-\d{2}$/.test(Q.get('d') || '') ? Q.get('d') : null, qt = Q.has('t') ? +Q.get('t') * 3600 : null;
   if (qd && qd !== today.key) pickDay(qd, qt);
   else if (qt != null) { live = false; seek(T0 + qt); syncUi(); }
-  setTimeout(() => { clockNow = performance.now(); const id = [...DOWN][0]; if (id) propose('down', 5, '停机', downText(id), null); }, delay);
+  setTimeout(() => { clockNow = performance.now(); const id = [...DOWN].find(k => siteState[k]?.state === 'down'); if (id) propose('down', 5, '停机', downText(id), null); }, delay);
   startLive(feed, cursor, { onLive, onStatus: ok => { liveOk = ok; syncUi(); } });
   startState(feed, { onState: st => applyState(st) });
-  startDays(feed, { onDays: d => { daysSum = seeDays(d); dayMarks(); panelsDirty = true; } });
+  startDays(feed, { onDays: updateDays });
 }
+function updateDays(d) { daysSum = seeDays(d); dayMarks(); panelsDirty = true; }
 // 解锁那一刻：最近一小时（人少就放宽到今天）每座城市最近的一次来访，同时飞向上海。远的先起飞、近的后起飞，
 // 算好让它们在同一刻落到上海（最多等 3.2 秒，更远的晚一点到）。只画弧（launch），统计在 setDay 里已经静静算过了，不重复计。
 // 返回落地的毫秒数
@@ -2845,6 +2848,62 @@ window.__globe = {
   sync();
 }
 
+// 保持首屏只加载地球。分析层使用已有采集快照，只有磁盘页按需读取多天指标。
+{
+  const launch = document.getElementById('inspect-launch');
+  launch.querySelector('kbd').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+  let inspector, opening = false;
+  const access = terraContext();
+  async function open(view) {
+    if (opening || locked || document.documentElement.matches('.ts-rest,.ctrl-open,.opening') || document.querySelector('dialog[open]')) return;
+    opening = true;
+    try {
+      if (!inspector) {
+        const { createInspector } = await import('./inspector.js');
+        inspector = createInspector(access, {
+          updateDays,
+          pauseReplay() {
+            if (live || !playing) return null;
+            setPlaying(false);
+            return () => setPlaying(true);
+          },
+          settings: () => nav.openControl(),
+          privacy: () => setPub(!PUB),
+          routes(id) {
+            focusRoutes(id);
+            if (id && !routePanel.children[1].disabled) routePanel.children[1].click();
+          },
+          async replay(day, offset, site) {
+            if (day !== viewKey) await pickDay(day, offset);
+            if (day !== viewKey) return;
+            ++dayReqSeq; loadingKey = null;
+            live = false;
+            seek(dayStart(day) + offset);
+            focusRoutes(site ?? null);
+            setPlaying(true);
+          }
+        });
+      }
+      if (locked || document.documentElement.matches('.ts-rest,.ctrl-open,.opening')) return;
+      cal.close(); board.close();
+      if (pick || pinned) choose(null);
+      inspector.open(view);
+    } catch {
+      noteFlash = { text:'分析页面加载失败，请刷新后重试', until:performance.now()+5000 };
+      syncUi();
+    } finally { opening = false; }
+  }
+  launch.addEventListener('click', e => {
+    const button = e.target.closest('button[data-view]');
+    if (button) open(button.dataset.view);
+  });
+  addEventListener('keydown', e => {
+    if (locked || e.repeat || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k' ||
+        e.target.closest?.('dialog,input,textarea,select,.lock')) return;
+    e.preventDefault(); open('find');
+  });
+}
+
 // 视图按需读取播放头之前的事件；状态和隐私偏好始终跟随当前会话。
 function terraContext() {
   return {
@@ -2854,6 +2913,7 @@ function terraContext() {
     get now() { return nowS(); },
     get live() { return live; },
     get playhead() { return simT; },
+    get days() { return daysSum; },
     get events() { return EV.slice(0,cursor); },
     get locked() { return locked; }
   };

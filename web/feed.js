@@ -63,7 +63,7 @@ const real = {
   },
   days: () => get('traffic/days'),
   day: d => get('traffic/day?d=' + d),
-  metrics: d => get('metrics/day?d=' + d),
+  metrics: (d, options) => get('metrics/day?d=' + d, options),
   live: cursor => get('traffic/live' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : '')),
 };
 

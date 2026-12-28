@@ -75,6 +75,20 @@ function getDemoFeed() {
       }
       return data;
     },
+    // 只接受当前展示窗口内、已经发生的停机时刻。故障恢复的那一秒已不在区间内。
+    // 单独生成该秒的合成快照，保留正在播放的时间、缓存及实时游标。
+    async exampleAt(t) {
+      const now = nowFn();
+      if (!Number.isFinite(t) || t > now || t < dayStart(addDays(dayKey(now), -29))) {
+        throw new RangeError('请选择最近 30 天内已发生的停机时刻');
+      }
+      const {days} = await raw.days();
+      const day = dayKey(t);
+      const active = [day, addDays(day, -1)].some(key =>
+        days[key]?.down?.some(d => d.from <= t && (d.to == null || t < d.to)));
+      if (!active) throw new RangeError('该时刻没有停机记录');
+      return createDemoFeed(() => t).state();
+    },
     days: () => Promise.resolve(raw.days()),
     day: d => Promise.resolve(raw.day(d)),
     metrics: d => Promise.resolve(raw.metrics(d)),

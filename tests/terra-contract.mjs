@@ -249,6 +249,10 @@ try {
     rigLen: document.getElementById('rig')?.textContent?.trim().length || 0,
   }));
   check('无 WebGL2 时降级为纯状态运维视图且零报错可用', fb.fallback && fb.boardLen > 0 && fb.rigLen > 0 && fbErrs.length === 0, JSON.stringify({ fb, fbErrs }));
+  await fbPage.click('#inspect-launch [data-view=health]');
+  await fbPage.locator('#inspector .ix-gauge').waitFor();
+  await fbPage.click('#inspector [data-view=graph]');
+  check('无 WebGL2 时仍可读健康和网站依赖', await fbPage.locator('#inspector .ix-graph path').count() >= 2 && !fbErrs.length, JSON.stringify(fbErrs));
   await fbCtx.close();
 
   console.log(`\n全部纯净自托管模板端到端契约通过：${passed} 项`);

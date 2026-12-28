@@ -28,6 +28,12 @@ WEB_ASSET_WHITELIST: tuple[str, ...] = (
     # 原版前端模块（零修改复用）
     "globe.js",
     "arc-hit.js",
+    "live-summary.js",
+    "activity.js",
+    "host-model.js",
+    "inspector.js",
+    "inspector-views.js",
+    "inspector.css",
     "styles.js",
     "sky.js",
     "sites.js",

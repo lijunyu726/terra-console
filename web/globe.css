@@ -276,7 +276,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   body::before{display:block;left:0;right:0;top:auto;bottom:0;width:auto;height:282px;border-left:0;border-top:1px solid var(--line);background:rgba(var(--shade),.9)}
   body::after{display:block;width:100vw;height:150px;background:linear-gradient(to bottom,rgba(var(--shade),.9) 40%,rgba(var(--shade),0));-webkit-mask-image:none;mask-image:none}
 }
-@media (max-width:760px) and (max-height:700px){ .from h3.cold,.from ol.cold{display:none} }
+@media (max-width:760px) and (max-height:700px){
+  .side{height:132px}
+  .from h3.cold,.from ol.cold{display:none}
+}
 
 @media (prefers-reduced-motion:reduce){ .boot{animation:none;opacity:1} .cap,.cap.on,.card,.mast,.mast>*,.side,.deck,.note,.colo,.styles button,.styles i,body::before,body::after{transition:none;animation:none} .flow li{animation:none} }
 

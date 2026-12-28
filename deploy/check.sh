@@ -38,6 +38,9 @@ if missing:
 PY
 
 node tests/terra-arc.mjs
+node tests/terra-live.mjs
+node tests/terra-host-model.mjs
+node tests/terra-activity.mjs
 node tests/terra-alias.mjs
 node tests/terra-nodes.mjs
 node tests/terra-studio.mjs --logic
