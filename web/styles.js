@@ -491,7 +491,7 @@ vec3 post(sampler2D t, vec2 uv){
   cssText: `
 html[data-style=ink]{--bg:#efe8d8;--surface:#f6f1e6;--ink:#1f1a14;--dim:#5a5145;--faint:#716653;--line:rgba(31,26,20,.10);--accent:#1f1a14;--human:#9b5a2b;--machine:#6e7178;--warm:var(--human);--cold:var(--machine);--bad:#a8322a;--seal:#c4382b;
   --sans:"Kaiti SC","STKaiti","Songti SC",serif;--head:"Songti SC","Kaiti SC",serif;
-  --ink2:rgba(31,26,20,.78);--ink3:rgba(31,26,20,.64);--hi:#1f1a14;--cold-h:rgba(110,113,120,.88);--cold-b:#6e7178;--bad-b:#a8322a;--tag:#6e7178;--tag-line:rgba(110,113,120,.32);--shade:40,34,28;--scrim:rgba(36,28,18,.32);--glass:blur(10px) saturate(80%);
+  --ink2:rgba(31,26,20,.78);--ink3:rgba(31,26,20,.64);--hi:#1f1a14;--cold-h:rgba(110,113,120,.88);--cold-b:#6e7178;--bad-b:#a8322a;--tag:#6e7178;--tag-line:rgba(110,113,120,.32);--shade:239,232,216;--scrim:rgba(36,28,18,.32);--glass:blur(10px) saturate(80%);
   --cap-line:#9b5a2b;--cap-ink:#1f1a14;--cap-shadow:0 0 8px rgba(239,232,216,.95);--cap-w:400;
   --card-bg:rgba(244,238,226,.86);--card-line:rgba(31,26,20,.18);--card-r:0;--card-shadow:3px 3px 0 rgba(31,26,20,.07);
   --ok:#3f7d5c;--slow:#926013;--meter-bg:rgba(31,26,20,.10);--meter:#3f7d5c;

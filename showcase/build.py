@@ -27,6 +27,7 @@ DEFAULT_SCENARIOS = SHOWCASE_DIR / "scenarios.js"
 WEB_ASSET_WHITELIST: tuple[str, ...] = (
     # 原版前端模块（零修改复用）
     "globe.js",
+    "arc-hit.js",
     "styles.js",
     "sky.js",
     "sites.js",

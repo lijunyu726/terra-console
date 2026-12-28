@@ -6,6 +6,7 @@
 // “来一条请求”只走 ingest(event)：今天的由实时接口喂（晚几秒按各自的时刻放出来），别的日子由那天的日志回放喂；数据源见 feed.js。
 import { STYLES, styleById } from './styles.js';
 import { SKY, SKY_GMST, SKY_RECT, skyBasis } from './sky.js';
+import { hitArc } from './arc-hit.js';
 import { boot as bootFeed, unlock as unlockFeed, logout, startLive, startState, startDays, dayKey, dayStart, prepare, byTp, playTime, isBot, many5xx, bad5xx, HOST } from './feed.js';
 import { createBoard, liveRows, siteStatus, span, whyDown } from './board.js';
 import { createCalendar } from './calendar.js';
@@ -194,11 +195,12 @@ const glowOf = n => n <= 0 ? 0 : Math.min(1, 0.22 + 0.26 * Math.log10(n + 1));
 // 每座城市一整天的来访（给下钻卡片画时间条）：48 个半小时格，人 / 机器分开；换天时重建，实时来的一条条加
 const DAY_BINS = 48, DAY_BIN = 86400 / DAY_BINS;
 const CITY_DAY = new Map();
+const halfHour = t => Math.max(0, Math.min(DAY_BINS - 1, Math.floor((t - T0) / DAY_BIN)));
 function cityDayAdd(e) {
   const { key } = place(e);
   let d = CITY_DAY.get(key);
-  if (!d) CITY_DAY.set(key, d = { h: new Uint16Array(DAY_BINS), b: new Uint16Array(DAY_BINS) });
-  const i = Math.max(0, Math.min(DAY_BINS - 1, Math.floor((e.t - T0) / DAY_BIN)));
+  if (!d) CITY_DAY.set(key, d = { h: new Uint32Array(DAY_BINS), b: new Uint32Array(DAY_BINS) });
+  const i = halfHour(e.t);
   kindOf(e) === 'human' ? d.h[i]++ : d.b[i]++;
 }
 
@@ -211,6 +213,8 @@ function resetState() {
   tally = { humans: new Set(), humanReq: 0, bot: 0, bad: 0 };
   siteStats = {};
   orgStats = new Map(); flowQ = []; lastFlowAt = 0; seenCC = new Set(); bursts = new Map(); seenDisguiseOrg = new Set(); lastVisit = null;
+  // 回拨重放时由 ingest 一并重建两城单站索引，无需再扫一次当天事件。
+  if (routeBins) for (const bins of routeBins.values()) bins.fill(0);
   heat.fill(0); heatDirty = true;
   if (flowEl) flowEl.innerHTML = '';
 }
@@ -275,6 +279,7 @@ function ingest(e, quiet = false) {
   if (e.st >= 400) { tally.bad++; c.blocked++; }
   c.orgs.set(oz, (c.orgs.get(oz) || 0) + 1);
   c.sites.set(e.site, (c.sites.get(e.site) || 0) + 1);
+  if (routeBins && e.site === routeSite) { const bins = routeBins.get(c.key); if (bins) bins[halfHour(e.t)]++; }
   const ss = siteStats[e.site] || (siteStats[e.site] = { req: 0, humans: new Set() }); ss.req++; if (!bot) ss.humans.add(e.v);
   if (bot) {
     let o = orgStats.get(oz);
@@ -331,6 +336,8 @@ function launch(e, c, kind) {
     ripple(m, false, c.v, 0.9 * D2R);
   }
   a.n++; a.rate += 1;
+  // 同一条弧可合并多次请求。只保留最近一条已播放记录的可展示字段。
+  if (!a.sample || e.t >= a.sample.t) a.sample = { site:e.site, t:e.t, st:e.st, b:e.b };
   if (bot && a.n % 15 === 0) ripple(m, false, c.v, Math.min(3.4, 1 + 0.4 * Math.log2(a.n / 7)) * D2R);
   a.fadeAt = null; a.m = m; a.kind = kind; a.energy = Math.min(1, a.energy + 0.12);
   a.b = Math.max(a.b * 0.8, e.b);
@@ -1082,7 +1089,7 @@ const introDone = () => introT0 != null && clockNow - introT0 >= introMs;
 
 // ───────────────────────── 交互：拖、缩放、点 ─────────────────────────
 const ptrs = new Map(); let pinch0 = 0, zoom0 = 1, moved = 0;
-function hitTest(x, y) {
+function hitTest(x, y, includeArc = false) {
   if (!VP) return null;
   const [hx0, hy0] = project(HOME);
   if (facing(HOME) > 0.02 && Math.hypot(x - hx0, y - hy0) < Math.max(16, rpx * Math.sin(SHIELD))) return null;   // 上海不能点（服务器的事在左栏；手机从 IP 那行升起服务器单子）
@@ -1093,7 +1100,14 @@ function hitTest(x, y) {
     const w = d - Math.min(6, Math.log2(1 + c.human * 4 + c.bot));      // 来得多的城市更好点中
     if (w < bd) { bd = w; best = c; }
   }
-  return best ? { home: false, v: best.v, c: best } : null;
+  if (best) return { home: false, v: best.v, c: best };
+  if (!includeArc || locked || !arcs.length) return null;
+  const lift = SD().lift?.arc || 0;
+  const arc = hitArc(arcs, x, y, mobile ? 12 : 7, (a,t) => {
+    const v = arcPoint(a, t, lift);
+    return occluded(v) ? null : project(v);
+  });
+  return arc ? {home:false, v:arc.c.v, c:arc.c, sample:arc.sample} : null;
 }
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0;
@@ -1113,11 +1127,11 @@ const up = e => {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
   if (!ptrs.size) {
-    if (!dragging && moved < 5 && introDone()) {
-      const h = hitTest(e.clientX, e.clientY);
+    if (e.type === 'pointerup' && !dragging && moved < 5 && introDone()) {
+      const h = hitTest(e.clientX, e.clientY, true);
       if (h) choose(h); else if (pick) choose(null);
     }
-    if (dragging) { pick = null; hideCard(); userUntil = clockNow + 4500; }
+    if (dragging) { pick = null; hideCard(); showPin(); userUntil = clockNow + 4500; }
     dragging = false; cv.classList.remove('drag');
   }
 };
@@ -1131,9 +1145,15 @@ function hoverAt(x, y) {
   hover = introDone() ? hitTest(x, y) : null;
   cv.style.cursor = hover ? 'pointer' : '';
 }
-addEventListener('keydown', e => { if (e.target.closest?.('dialog')) return; if (e.code === 'Escape' && pick) choose(null); });
+addEventListener('keydown', e => {
+  if (e.target.closest?.('dialog') || document.documentElement.classList.contains('ctrl-tide')) return;
+  if (e.code === 'Escape' && (pick || pinned)) choose(null);
+});
 function choose(h) {
   if (locked && h) return;                 // 锁着：没有数据可看，点地球不下钻
+  if (!h || h.home) forgetPin();
+  if (document.activeElement === otherCity) otherCity.blur();
+  pinBox.hidden = true;
   pick = h && { ...h, at: clockNow }; directorFocus = null;
   if (!h) { hideCard(); userUntil = 0; returnUntil = clockNow + 3500; return; }
   showCard();
@@ -1240,6 +1260,7 @@ async function loadMetrics(key) {
 }
 setInterval(() => { if (!document.hidden && viewKey === today.key) loadMetrics(viewKey); }, 60000);
 function setDay(key, events, at) {
+  if (key !== viewKey && (pinned || pick?.c)) choose(null);
   if (key !== viewKey && routeSite !== null) focusRoutes(null);
   if (key !== METRICS.key) { METRICS.key = null; METRICS.pts = []; loadMetrics(key); }
   viewKey = key; T0 = dayStart(key); T1 = T0 + 86400; EV = events;
@@ -1259,7 +1280,12 @@ function seek(t) {
   for (const o of orgStats.values()) o.last = -1e9;
   refreshLists();
   refreshDownAt(); prefillFlow(); refreshQuiet();
-  if (pick && pick.c) { const c = cities.get(pick.c.key); if (c) pick = { ...pick, c }; else choose(null); }
+  if (pinned && !cities.has(pinned.key)) forgetPin();
+  if (pick?.c) {
+    const c = cities.get(pick.c.key);
+    if (c) { pick = { ...pick, c, sample:null }; renderCityCard(); }
+    else choose(null);
+  } else if (pinned) showPin();
 }
 // 每一帧推进（frame 里调）
 function advance(dt) {
@@ -1345,7 +1371,7 @@ function togglePlay() {
   setPlaying(!playing);
 }
 playBtn.onclick = togglePlay;
-addEventListener('keydown', e => { if (e.target.closest?.('dialog')) return; if (e.code === 'Space' && !e.target.closest('button,a,input')) { e.preventDefault(); togglePlay(); } });
+addEventListener('keydown', e => { if (e.target.closest?.('dialog')) return; if (e.code === 'Space' && !e.target.closest('button,a,input,select')) { e.preventDefault(); togglePlay(); } });
 function setLive(on) {
   if (on) { ++dayReqSeq; loadingKey = null; }
   if (on && !isToday()) { live = true; setDay(today.key, today.events, nowS() - LAG); }
@@ -1507,6 +1533,8 @@ histEl.addEventListener('pointercancel', () => { scrubbing = false; });
 const clockEl = document.getElementById('clock'), tallyEl = document.getElementById('tally'), legendEl = document.getElementById('legend');
 const humansEl = document.getElementById('humans'), botsEl = document.getElementById('bots'), flowEl = document.getElementById('flow');
 const cardEl = document.getElementById('card');
+const cardPos = {left:0, top:0, height:300};
+new ResizeObserver(() => { cardPos.height = cardEl.offsetHeight; }).observe(cardEl);
 const fmtClock = new Intl.DateTimeFormat('zh-CN', { timeZone: PLACE.tz, month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 let lastText = 0, lastHist = 0, lastClock = '';
 function refreshText() {
@@ -1531,7 +1559,7 @@ let lastH = '', lastB = '';
 function refreshLists() {
   const all = [...cities.values()];
   const hs = all.filter(c => c.human).sort((a, b) => b.human - a.human).slice(0, mobile ? 4 : 7);
-  const hh = hs.map(c => `<li class="${clockNow - c.last < 2500 && c.lastKind === 'human' ? 'new' : ''}"><span><span class="n">${esc(c.name)}</span><span class="r">${c.region === c.name ? '' : esc(c.region)}${c.humans.size > 1 ? `${c.region === c.name ? '' : ' · '}${c.humans.size} 位` : ''}</span></span><span class="c">${n0(c.human)}</span><i style="width:${(100 * Math.sqrt(c.human / hs[0].human)).toFixed(1)}%"></i></li>`).join('')
+  const hh = hs.map(c => `<li class="${clockNow - c.last < 2500 && c.lastKind === 'human' ? 'new' : ''}"><span>${located(c) ? `<button type="button" class="n city-target" data-key="${esc(c.key)}" title="查看城市详情">${esc(c.name)}</button>` : `<span class="n">${esc(c.name)}</span>`}<span class="r">${c.region === c.name ? '' : esc(c.region)}${c.humans.size > 1 ? `${c.region === c.name ? '' : ' · '}${c.humans.size} 位` : ''}</span></span><span class="c">${n0(c.human)}</span><i style="width:${(100 * Math.sqrt(c.human / hs[0].human)).toFixed(1)}%"></i></li>`).join('')
     || '<li><span class="n" style="color:var(--faint)">暂无真人访问</span></li>';
   const os = [...orgStats.values()].sort((a, b) => b.n - a.n).slice(0, mobile ? 3 : 6);
   const bh = os.map(o => {
@@ -1630,8 +1658,105 @@ function bearingWord(v) {
   const b = Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / D2R;
   return BEARING[Math.round(((b + 360) % 360) / 45) % 8];
 }
-function renderCityCard() {
+// 固定城市只保存名册键，回拨后重新读取当前播放头的统计。
+let pinned = null, routeBins = null, cardStamp = '';
+const pinBox = document.createElement('div');
+pinBox.hidden = true;
+pinBox.className = 'city-pin';
+pinBox.innerHTML = '<span></span><select aria-label="第二座城市"></select><button type="button" aria-label="取消城市对比">×</button>';
+document.body.append(pinBox);
+const otherCity = pinBox.querySelector('select');
+humansEl.addEventListener('click', e => {
+  const target = e.target.closest('.city-target');
+  const c = target && cities.get(target.dataset.key);
+  if (c) choose({ c, v:c.v, home:false });
+});
+otherCity.onchange = () => {
+  const c = cities.get(otherCity.value);
+  if (c && pinned && c.key !== pinned.key) choose({ c, v: c.v, home: false });
+};
+pinBox.lastElementChild.onclick = () => choose(null);
+function forgetPin() {
+  pinned = routeBins = null;
+  pinBox.hidden = true;
+  otherCity.replaceChildren();
+}
+const located = c => c.name !== '位置不明' && Number.isFinite(c.lat) && Number.isFinite(c.lon);
+function showPin() {
+  if (!pinned) return;
+  const options = [...cities.values()].filter(c => c.key !== pinned.key && located(c));
+  options.sort((a,b) => b.human + b.bot - a.human - a.bot);
+  pinBox.firstElementChild.textContent = pinned.name;
+  otherCity.replaceChildren(new Option('点地球或选另一城', ''));
+  for (const c of options) otherCity.add(new Option(c.name + (c.region && c.region !== c.name ? ' · ' + c.region : ''), c.key));
+  pinBox.hidden = false;
+}
+
+// 全站复用每日聚合，只取播放头前的完整半小时；当前格用累计量扣除前面各格，避免提前显示未来请求。
+// 单站对比仅为选中的两个城市建索引，后续请求从 ingest 增量补入。
+function citySeries(c) {
+  if (routeSite !== null) return routeBins.get(c.key);
+  const day = CITY_DAY.get(c.key), bins = new Uint32Array(DAY_BINS);
+  let rest = c.human + c.bot;
+  const active = halfHour(simT);
+  for (let i = 0; i < active; i++) {
+    bins[i] = (day?.h[i] || 0) + (day?.b[i] || 0);
+    rest -= bins[i];
+  }
+  bins[active] = Math.max(0, rest);
+  return bins;
+}
+function renderPair(a,b) {
+  const pair = [a,b];
+  if (routeSite !== null && !(routeBins?.has(a.key) && routeBins.has(b.key))) {
+    routeBins = new Map(pair.map(c => [c.key, new Uint32Array(DAY_BINS)]));
+    for (let i = 0; i < cursor; i++) {
+      const e = EV[i];
+      if (e.site !== routeSite) continue;
+      const bins = routeBins.get(place(e).key);
+      if (bins) bins[halfHour(e.t)]++;
+    }
+  }
+  const trends = pair.map(citySeries);
+  const max = Math.max(1,...trends[0],...trends[1]);
+  const lines = pair.map((c,j) => {
+    const bins = trends[j], peak = Math.max(...bins), i = bins.indexOf(peak);
+    const req = routeSite === null ? c.human + c.bot : c.sites.get(routeSite) || 0;
+    const sites = routeSite === null ? [...c.sites.keys()].filter(s => s !== BARE).length : Number(req > 0 && routeSite !== BARE);
+    const bars = Array.from(bins, (n,k) => {
+      const height = Math.max(.6, n / max * 28);
+      return n ? `<rect x="${k*3}" width="2" y="${28-height}" height="${height}"><title>${hmOf(T0+k*DAY_BIN)} · ${n0(n)} 次</title></rect>` : '';
+    }).join('');
+    const top = peak ? hmOf(T0 + i * DAY_BIN) + ' · ' + n0(peak) : '—';
+    return `<section><strong>${esc(c.name)}</strong><b>${n0(req)}</b><span>请求 · ${sites} 个站点</span>
+      <svg role="img" aria-label="每半小时请求趋势" viewBox="0 0 144 28" preserveAspectRatio="none">${bars}</svg>
+      <span>高峰 ${top}</span></section>`;
+  }).join('');
+  cardEl.innerHTML = `<button type="button" class="x" aria-label="关闭">×</button>
+    <div class="ch"><b>双城对比</b></div>
+    <div class="pair-scope">${routeSite === null ? '全部站点' : esc(siteZh(routeSite))} · 00:00 – ${simT >= T1 ? '24:00' : hmOf(simT)}</div>
+    <div class="pair-grid">${lines}</div>
+    <div class="cf">每格 30 分钟 · 同一纵轴 · ${esc(PLACE.tz)}</div>
+    <div class="pair-actions"><button type="button" class="pair-again">更换城市</button>
+    <button type="button" class="pair-stop">退出对比</button></div>`;
+  cardEl.querySelector('.x').onclick = () => choose(null);
+  cardEl.querySelector('.pair-stop').onclick = () => { forgetPin(); renderCityCard(); };
+  cardEl.querySelector('.pair-again').onclick = pauseForCity;
+}
+function pauseForCity() {
+  if (!pinned) pinned = { key: pick.c.key, name: pick.c.name };
+  pick = null;
+  hideCard();
+  showPin();
+  otherCity.focus({preventScroll:true});
+}
+function renderCityCard(onlyChanges = false) {
   const c = pick.c; if (!c) return;
+  const a = pinned && cities.get(pinned.key);
+  const stamp = [c.human + c.bot, a ? a.human + a.bot : 0, Math.floor(simT/60), live, sitesVer(), routeSite].join('|');
+  if (onlyChanges && stamp === cardStamp) return;
+  cardStamp = stamp;
+  if (a && a.key !== c.key) return renderPair(a,c);
   const S = SD(), day = CITY_DAY.get(c.key);
   const orgs = [...c.orgs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   const sites = [...c.sites.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
@@ -1639,14 +1764,18 @@ function renderCityCard() {
   cardEl.innerHTML = `
     <button type="button" class="x" aria-label="关闭">×</button>
     <div class="ch"><b>${esc(c.name)}</b><span>${c.region === c.name ? '' : esc(c.region)}</span></div>
+    ${pick.sample ? `<div class="ck arc-info">弧线最近请求 · ${hmOf(pick.sample.t)} · ${esc(siteZh(pick.sample.site))} · HTTP ${Number(pick.sample.st)} · ${fmtB(Number(pick.sample.b) || 0)}</div>` : ''}
     <div class="cs">距${PLACE.city} ${n0(Math.round(c.km))} 公里 · 在${PLACE.city}的${bearingWord(c.v)}方</div>
     <div class="cn"><span class="h"><b>${n0(c.humans.size)}</b>位真人 · ${n0(c.human)} 次</span><span class="m"><b>${n0(c.bot)}</b>次机器${c.blocked ? ` · HTTP 错误 ${n0(c.blocked)}` : ''}</span></div>
     ${kinds ? `<div class="ck">${esc(kinds)}</div>` : ''}
     <canvas class="ct"></canvas>
     <div class="cl"><span>网络</span>${orgs.map(([o, n]) => `<em>${esc(o)} <i>${n0(n)}</i></em>`).join('')}</div>
     <div class="cl"><span>站点</span>${sites.map(([s, n], i) => `<button class="route-city" data-route="${i}" title="只看这个站点的轨迹"><em><s style="background:rgb(${siteRGB(S, s).join(',')})"></s>${esc(siteZh(s))} <i>${n0(n)}</i></em></button>`).join('')}</div>
+    ${located(c) ? '<button type="button" class="pair-pin">对比城市</button>' : ''}
     <div class="cf">${live ? '截至此刻' : `截至 ${hmOf(simT)}`} · 时间条为${DAYW()} 0–24 点 · IP 位置：DB-IP</div>`;
   cardEl.querySelector('.x').onclick = () => choose(null);
+  const pin = cardEl.querySelector('.pair-pin');
+  if (pin) pin.onclick = pauseForCity;
   for (const btn of cardEl.querySelectorAll('.route-city')) btn.onclick = () => {
     focusRoutes(sites[Number(btn.dataset.route)][0]);
     choose(null);
@@ -1688,9 +1817,12 @@ const siteState = {};                     // 站名 → /api/state 里那一站�
 function placeCard() {
   if (!cardEl.classList.contains('on') || mobile || !pick?.c) return;
   const [px, py] = project(pick.c.v);
-  let x = Math.min(W - 310 - 290, px + 70); const y = Math.max(24, Math.min(H - 346, py - 150));
+  let x = Math.min(W - 310 - 290, px + 70); const y = Math.max(24, Math.min(H - cardPos.height - 105, py - cardPos.height / 2));
   if (x < px + 30) x = Math.max(360, px - 70 - 280);
-  cardEl.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+  const left = Math.round(x), top = Math.round(y);
+  if (left === cardPos.left && top === cardPos.top) return;
+  cardPos.left = left; cardPos.top = top;
+  cardEl.style.transform = `translate(${left}px,${top}px)`;
 }
 
 // ───────────────────────── 刊头的日子、状态层、日历、说明行 ─────────────────────────
@@ -1717,7 +1849,9 @@ function routeLabel() {
   routePanel.children[1].disabled = !count;
 }
 function focusRoutes(id) {
+  if (id !== routeSite) routeBins = null;
   routeSite = id;
+  if (pinned && pick?.c) renderCityCard();
   routePanel.hidden = id === null;
   document.body.classList.toggle('route-active', id !== null);
   visitors.clear(); arcs = []; marks = []; shards = []; ripples = [];
@@ -2054,7 +2188,7 @@ function drawHud(S, clip) {
   h.marks?.(G);
   // 点中的城市：一根线连到卡片
   if (pick && !pick.home && pick.c && facing(pick.c.v) > 0.02 && !mobile) {
-    const [x, y] = project(pick.c.v), r = cardEl.getBoundingClientRect();
+    const [x, y] = project(pick.c.v), r = cardPos;
     hx.strokeStyle = h.pickLine; hx.lineWidth = 1;
     hx.beginPath(); hx.arc(x, y, 6, 0, TAU); hx.stroke();
     const ex = r.left - 1, ey = r.top + 22;
@@ -2405,7 +2539,10 @@ function frame(now) {
   if (now - lastHist > 400) { lastHist = now; routeLabel(); drawHist(); refreshLists(); refreshQuiet(); if (!live) refreshDownAt(); }
   if (now - lastPanels > (panelsDirty ? 1000 : 15000)) { lastPanels = now; panels(); syncUi(); }
   else if (!live && Math.abs(simT - rigT) >= 30) updRig();     // 回放：左栏的数字和曲线上的竖线跟着播放头走（播放头走 30 秒换一次）   // 状态层的“停了多久”也要走
-  if (pick && !cardEl.contains(document.activeElement) && now - lastCard > 600) { lastCard = now; if (!pick.home) renderCityCard(); }
+  if (pick?.c && now - lastCard > 600) {
+    lastCard = now;
+    if (!cardEl.contains(document.activeElement)) renderCityCard(true);
+  }
   scheduleFrame();
 }
 

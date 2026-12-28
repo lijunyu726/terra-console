@@ -385,3 +385,37 @@ body.ambient :is(.side,.rig,.deck,.cap,.card,.cal,.mast>:not(.ttl,.alert)){visib
 #comparison td{padding:6px 0;border-bottom:1px solid var(--line);text-align:right}
 #comparison td:first-child{text-align:left}
 #comparison::backdrop{background:var(--scrim)}
+
+/* 城市联动。对比卡复用原有详情的透明幕面，不挡底部时间轴。 */
+#humans .city-target{pointer-events:auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:baseline}
+#humans .city-target:hover,#humans .city-target:focus-visible{color:var(--warm);text-decoration:underline;text-underline-offset:3px}
+#card.card{z-index:7;background:var(--ui-surface);border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#card .x{color:var(--dim);width:32px;height:32px}
+#card .pair-pin,#card .pair-actions button,.city-pin button{color:var(--warm);font:500 12px var(--sans);min-height:32px}
+#card .pair-pin{display:block;margin-top:6px}
+#card .pair-pin::after{content:' ↗'}
+#card .pair-actions{display:flex;align-items:center;justify-content:space-between;padding-top:5px}
+#card .pair-stop{color:var(--dim)}
+#card .pair-scope,#card .pair-grid span{color:var(--dim);font:11px/1.55 var(--sans);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#card .pair-scope{margin:6px 0 13px}
+#card .pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#card .pair-grid section{min-width:0;border-top:1px solid var(--ui-edge);padding-top:9px;color:var(--warm)}
+#card .pair-grid section+section{color:var(--cold)}
+#card .pair-grid strong{display:block;font:500 14px/1.6 var(--head);overflow-wrap:anywhere}
+#card .pair-grid b{display:block;font:20px/1.6 var(--mono);color:var(--ink);overflow-wrap:anywhere}
+#card .pair-grid svg{display:block;width:100%;height:30px;margin:10px 0 6px;fill:currentColor;border-bottom:1px solid var(--ui-edge-hi)}
+#card .cf{margin-top:6px;color:var(--dim)}
+.city-pin:not([hidden]){position:fixed;z-index:6;bottom:112px;left:50%;transform:translateX(-50%);max-width:min(92vw,390px);display:flex;align-items:center;gap:12px;padding:6px 8px 6px 16px;background:var(--ui-surface);border-top:1px solid var(--ui-edge-hi)}
+.city-pin span{color:var(--warm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.city-pin select{font:12px var(--sans);color:var(--ink);background:var(--bg);border:none;max-width:46vw;height:32px;cursor:pointer}
+.city-pin button{font-size:18px;min-width:32px}
+body.route-active .city-pin{bottom:154px}
+body:has(.city-pin:not([hidden])) .cap,html:is(.locked,.opening,.ctrl-tide,.ts-rest) .city-pin,body:is(.rig-open,.sheet,.calopen) .city-pin{visibility:hidden;pointer-events:none}
+@media(min-width:761px){#card.card{max-height:calc(100dvh - 136px);overflow:auto;overscroll-behavior:contain}}
+@media(max-width:760px){
+  .city-pin:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom))}
+  body.route-active .city-pin{bottom:calc(120px + env(safe-area-inset-bottom))}
+  body.route-active #card.card{bottom:calc(120px + env(safe-area-inset-bottom))}
+  #card .pair-grid strong{font-size:15px}
+  #card .pair-grid span{font-size:12px}
+}

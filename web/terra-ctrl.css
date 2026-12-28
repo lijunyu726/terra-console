@@ -449,12 +449,13 @@ html.ctrl-exit .ctrl-pop .osd-eyebrow { transition-delay: 42ms; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* 城市卡片用 transform 跟踪位置，只关闭动画，保留定位。 */
+  .card { transition: none !important; }
   #rig,
   .side > *,
   .deck > *,
   .mast > *,
   .cap,
-  .card,
   .cal,
   .ctrl-pop,
   .ctrl-pop::before,

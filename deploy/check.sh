@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+sh -n terra
 bash -n deploy/install.sh
 bash -n deploy/check.sh
 bash -n deploy/doctor.sh
@@ -36,6 +37,7 @@ if missing:
     raise SystemExit("校验未通过：\n" + "\n".join(missing))
 PY
 
+node tests/terra-arc.mjs
 node tests/terra-alias.mjs
 node tests/terra-nodes.mjs
 node tests/terra-studio.mjs --logic
