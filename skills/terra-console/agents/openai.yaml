@@ -1,0 +1,4 @@
+interface:
+  display_name: "Terra Console"
+  short_description: "查看 Terra 主机状态、站点异常与流量，排查采集和地理定位问题"
+  default_prompt: "使用 $terra-console 检查站点可用性和资源采样，解释最近的请求变化。"

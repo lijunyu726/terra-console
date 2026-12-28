@@ -61,6 +61,13 @@ if [ ! -f "$APP_DIR/overrides.json" ]; then
   install -m 0644 server/overrides.json "$APP_DIR/overrides.json"
 fi
 
+# 查询工具由调用者按需启动，不注册全局命令。
+install -d -m 0755 -o root -g root "$APP_DIR/server"
+install -m 0755 terra "$APP_DIR/terra"
+for f in terra.py terra_query.py terra_mcp.py mmdb.py; do
+  install -m 0644 "server/$f" "$APP_DIR/server/$f"
+done
+
 echo "== 3/5 安装 systemd 服务单元"
 for u in terra-console.service terra-console-collect.service terra-console-collect.timer; do
   install -m 0644 "server/$u" "$UNIT_DIR/$u"

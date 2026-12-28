@@ -1,0 +1,5 @@
+#!/bin/sh
+# 在仓库或自托管安装目录运行，避免和全局同名命令冲突。
+set -eu
+base=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd)
+exec python3 -I -B "$base/server/terra.py" "$@"
