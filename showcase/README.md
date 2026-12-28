@@ -11,6 +11,12 @@
 - **隐私与会话标记**：进入演示后仅在当前标签页 `sessionStorage` 写入局部标记 `terra_demo_session = "1"`，不写入 Cookie 或持久化凭据；点击控制中心「退出」即清除局部标记并回到星空序幕。
 - **原版视觉保留**：完整保留原版透明写实地球图标（`terra-favicon.png?v=1`）、深空 / 水墨双主题、无框纯半透明控制中心与手机端适配，并在登录页与主界面刊头明确标注「合成演示数据 / 演示数据」。
 
+## 体验一次故障
+
+进入体验后，打开「主机 → 健康总览 → 查看故障样本」，点停机网站查看关联服务。选择「返回最新采样」即可退出样本。也可以打开「访问 → 故障回看」，选择记录直接从停机时刻开始回放。
+
+故障样本来自同一套合成日历。包装层 `feed.exampleAt(t)` 仅接受近 30 天已发生的模拟停机时刻，独立生成状态，不更改当前游标和登录状态。正常自托管数据源只使用已认证的采集接口。
+
 ## 与 `showcase/scenarios.js` 的接口契约
 
 仓库内置确定性合成数据源 [scenarios.js](scenarios.js)（30 天虚构拓扑与异常场景，零网络请求）。如需自定义场景，需导出兼容工厂函数：
@@ -58,6 +64,7 @@ node showcase/tests/scenarios.mjs
 
 # 离线构建 + Nginx 边界 + Playwright 浏览器验收（需本机 Chrome 与 playwright-core，可用 PLAYWRIGHT_CORE 指定路径）
 node showcase/tests/demo-browser.mjs
+node tests/terra-inspector.mjs
 ```
 
 测试说明：

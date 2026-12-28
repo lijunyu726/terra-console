@@ -22,6 +22,9 @@ For an MCP client on the collector, set the command to `/opt/terra-console/terra
 
 ## Explore the dashboard
 
+- Open **访问** to review hourly traffic, download 7- or 30-day CSV reports, or jump back to the start of an outage. Counts stop at the playhead. Missing data stays blank in the export.
+- Open **主机** to check a timestamped health snapshot, trace shared services, or estimate when disk usage could reach 90%. These views use the latest available host data independently of the replay. In the static showcase, **查看故障样本** opens an isolated sample from a synthetic outage.
+- Press **⌘K** or **Ctrl K** to find a view. Press **Esc** to return to the globe.
 - Click a visible arc to see its latest request. Select a city, click **对比城市** (compare cities), then select a second city on the globe or from the list. Both charts use the same scale and half-hour buckets through the playhead. Change the date or press Esc to clear the comparison.
 - See the [performance benchmark](docs/performance.md) for frame timing and memory sampling.
 - Press **1** for the real-time daylight globe (`deep`) or **2** for the ink landscape (`ink`). Press **F** to hide the panels for full-screen immersion with an optional bottom clock.
@@ -30,6 +33,8 @@ For an MCP client on the collector, set the command to `/opt/terra-console/terra
 - Monitor CPU, memory, network, disk, ports, systemd units, Docker containers and TLS certificate expiry on a 30-second collection cycle.
 
 [Compare the two themes](docs/media/dual-theme-showcase.webp) · [View controls & immersion](docs/media/darkroom-immersion-showcase.webp) · [View lock screen & privacy mode](docs/media/security-privacy-showcase.webp)
+
+![A simulated outage highlights a stopped dependency in red and a running cache in green](docs/media/host-topology.webp)
 
 ## Preview offline showcase
 
@@ -138,6 +143,7 @@ PROP_N=2000 python3 -m unittest tests.test_properties
 
 # Browser E2E checks (requires Chrome and playwright-core; set PLAYWRIGHT_CORE if needed)
 node tests/terra-city.mjs
+node tests/terra-inspector.mjs
 node tests/terra-contract.mjs
 node tests/terra-studio.mjs
 

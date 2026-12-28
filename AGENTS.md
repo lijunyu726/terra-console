@@ -48,6 +48,7 @@
 3. 浏览器端到端契约与沉浸模式测试（需 Chrome 与 `playwright-core`，可用 `PLAYWRIGHT_CORE` 指定路径）：
    ```bash
    node tests/terra-city.mjs
+   node tests/terra-inspector.mjs
    node tests/terra-contract.mjs
    node tests/terra-studio.mjs
    ```
@@ -64,3 +65,9 @@
 - `./terra` 复用 server/terra_query.py，MCP 只允许固定工具和数字天数。禁止从客户端传入文件路径、命令和凭据。输出按字段白名单构造，不能回显站名、主机名、地址和原始访问日志。
 - 修改时运行 `python3 -m unittest discover -s tests -p test_terra_tools.py`。检查 `./terra --help`、stdio 初始化、无效请求恢复、输入限制、权限失败和缺测。新版安装脚本仅在应用目录提供入口。停用时移除客户端的 MCP 配置与技能目录引用，原采集服务可继续运行。
 - 对外展示使用合成数据。分享封面是 docs/media/social-preview.png，独立于首页的实际界面截图。GitHub 分享封面需要仓库管理员另行设置。
+
+## 访问与主机分析
+
+- `inspector.js` 由地球页按需加载，原生对话框与控制中心互斥。访问统计取打开或更新时的播放头，主机采样独立于回放。关闭后释放分析结果并中止未完成的磁盘请求。图中节点只用名册下标、文字按隐私模式映射，CSV 限定日期和整数。
+- 磁盘指标沿用 `metrics/day` 返回的第 10 项，老记录缺失时留空。主机页用采样时间判定过期，缺测维持未知。停机确认及跨午夜的日汇总在 `live-summary.js`。动态加载的模块和 CSS 同步加入 `showcase/build.py` 白名单。
+- `showcase/feed.js` 独有 `exampleAt(t)`，依据已发生的合成停机生成独立快照。展示包仅使用合成数据，自托管没有示例数据回退。验收用 `node tests/terra-inspector.mjs` 覆盖两种来源、隐私、触屏、回放和中止请求。若需回退，同步恢复前端与展示包白名单，重新构建静态资源。
