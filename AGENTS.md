@@ -47,6 +47,7 @@
    ```
 3. 浏览器端到端契约与沉浸模式测试（需 Chrome 与 `playwright-core`，可用 `PLAYWRIGHT_CORE` 指定路径）：
    ```bash
+   node tests/terra-city.mjs
    node tests/terra-contract.mjs
    node tests/terra-studio.mjs
    ```
@@ -57,3 +58,9 @@
    node showcase/tests/demo-browser.mjs
    ```
 5. 任何新增修复均须同步补充对应的单元测试或属性测试，严禁将个人服务器 IP、真实域名、凭据或私人主站专属脚本写入本仓库。
+
+## 只读 CLI、MCP 与 Skill
+
+- `./terra` 复用 server/terra_query.py，MCP 只允许固定工具和数字天数。禁止从客户端传入文件路径、命令和凭据。输出按字段白名单构造，不能回显站名、主机名、地址和原始访问日志。
+- 修改时运行 `python3 -m unittest discover -s tests -p test_terra_tools.py`。检查 `./terra --help`、stdio 初始化、无效请求恢复、输入限制、权限失败和缺测。新版安装脚本仅在应用目录提供入口。停用时移除客户端的 MCP 配置与技能目录引用，原采集服务可继续运行。
+- 对外展示使用合成数据。分享封面是 docs/media/social-preview.png，独立于首页的实际界面截图。GitHub 分享封面需要仓库管理员另行设置。

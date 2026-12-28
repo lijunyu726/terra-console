@@ -4,7 +4,7 @@
 
 **把你的 Nginx 访问日志，变成一颗实时运转的地球。**
 
-简体中文 · [English](README.en.md) · [离线展示包](#离线展示包预览) · [观看演示](docs/media/terra-demo.mp4) · [安装诊断](#安装诊断) · [安全基线](docs/selfhost-guard.md)
+简体中文 · [English](README.en.md) · [在线体验](https://demo.terra.lijunyu.com.cn/) · [CLI 与 MCP](docs/agent-tools.md) · [观看演示](docs/media/terra-demo.mp4) · [手动部署](#手动部署)
 
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B%20stdlib-1f2937?style=flat-square&logo=python&logoColor=white)](#系统架构与安全机制)
 [![WebGL2](https://img.shields.io/badge/Frontend-WebGL2-0f172a?style=flat-square)](#界面预览)
@@ -12,7 +12,7 @@
 
 <br />
 
-[动态演示](#动态演示) · [界面预览](#界面预览) · [离线展示包](#离线展示包预览) · [AI Agent 部署](#让-ai-agent-直接部署到你的服务器) · [手动部署](#手动部署) · [系统架构与安全](#系统架构与安全机制)
+[界面预览](#界面预览) · [离线展示包](#离线展示包预览) · [AI Agent 部署](#让-ai-agent-直接部署到你的服务器) · [安装诊断](#安装诊断) · [系统架构与安全](#系统架构与安全机制) · [安全基线](docs/selfhost-guard.md)
 
 <br />
 
@@ -24,9 +24,21 @@
 
 Terra Console 是一个部署在自有 Linux（Nginx + systemd）服务器上的自托管监控面板。它每 30 秒采集本机 Nginx 配置、监听端口、systemd 服务、Docker 容器与主机资源，同时跟读 Nginx 访问日志，在浏览器中呈现全球访问弧线、实时指标曲线与 24 小时历史回放。
 
-> **自托管版与静态展示包的严格边界**：
-> - **自托管部署（`web/` + `server/`）**：不含模拟数据生成器、演示账号、默认密码或未登录回退；全部数据来自你的真实服务器，登录后才能读取站点状态、访问流水和历史指标。
-> - **独立离线展示包（`showcase/`）**：与生产目录完全隔离，仅用于按需离线构建纯静态演示包。展示包使用 `showcase/scenarios.js` 生成的确定性合成数据，零 `/api/` 请求，在星空序幕页直接点击「进入体验」即可浏览，无需账号，无任何真实服务器权限。
+[打开在线 Demo](https://demo.terra.lijunyu.com.cn/)，点击「进入体验」即可查看模拟流量，无需账号。[静态演示包](showcase/README.md) 独立运行，访问与故障均为合成数据。
+
+自托管版从自己的服务器采集数据。登录后才能查看站点、访问流水和历史指标。两种版本共用地球界面。
+
+## 在地球上追踪一次访问
+
+1. 点一条正在飞行的弧线，查看来源城市、这条弧最近一条请求的时间、站点、HTTP 状态码和传输量。重叠时优先选择城市。隐私模式使用站点代称。
+2. 在城市卡片点「对比城市」，再点另一座城市，或从列表中选择。两城使用相同的时间范围和纵轴，每格 30 分钟。
+3. 拖动底部时间轴，查看两地流量从何时开始分化。筛选站点后比较只统计该站。换日或按 Esc 清除对比。
+
+## 命令行与 Agent
+
+在采集机上运行 `./terra status` 查看资源使用率和站点状态。用 `./terra traffic --days 7 --json` 获取一周请求与错误统计。排查站点或地理定位问题可运行 `./terra doctor`。
+
+[CLI 与 MCP 接入指南](docs/agent-tools.md) · [Terra Skill](skills/terra-console/SKILL.md) · [版本记录](CHANGELOG.md)
 
 ---
 
@@ -262,6 +274,7 @@ flowchart LR
 web/                        纯静态自托管前端（无打包、无外部 CDN）
   index.html                入口页与银河星空登录壳层
   globe.js / styles.js      WebGL2 地球引擎与深空/水墨着色器
+  arc-hit.js                地球弧线的屏幕点击与遮挡判定
   feed.js / sites.js        真实后端轮询（后台自动降频）与城市/时区配置
   board.js / rig.js         右栏站点状态与左栏主机 2×2 实时指标
   calendar.js / sky.js      24h 日历热力图与太阳/星空计算
@@ -275,6 +288,7 @@ server/                     Python 标准库服务端
   collect.py                每 30 秒采集主机资源、站点探活、证书与指标历史
   discover.py               Nginx vhost 与 systemd 自建服务自动发现
   traffic.py / mmdb.py      常驻跟读 Nginx 日志并查本地 MMDB 生成脱敏事件流
+  terra*.py                 本机查询、CLI 与只读 MCP 服务
   set_password.py           交互式 PBKDF2 口令设置工具
   env.example               环境变量模板
   overrides.example.json    站点排序、展示名、防火墙端口与服务别名示例
@@ -285,11 +299,15 @@ deploy/
   install.sh                目标服务器幂等安装脚本
   doctor.sh                 目标主机只读安装诊断脚本
   check.sh                  本地语法、前端完整性与全量单测校验
+terra                      本地只读 CLI 与 stdio MCP 入口
+skills/terra-console/       可选的 Agent 诊断技能
 showcase/                   完全隔离的独立静态公开展示包（构建脚本、合成场景与测试）
 docs/
   selfhost-guard.md         自托管防御性安全基线文档
+  agent-tools.md            CLI、MCP 与 Skill 接入说明
+  performance.md            绘制基准与恢复测试
   media/                    README 演示视频、动图与展示图
-tools/globe/                本地开发服务器（dev.py）与地图素材预处理工具
+tools/globe/                本地开发服务器、绘制基准与地图素材预处理工具
 tests/                      Python 单元测试、安全护栏测试、属性测试与浏览器契约测试
 ```
 
@@ -308,6 +326,7 @@ python3 -m unittest tests.test_showcase_guard -v
 PROP_N=2000 python3 -m unittest tests.test_properties
 
 # 3. 浏览器端到端契约与沉浸模式测试（需本机 Chrome 与 playwright-core，可用 PLAYWRIGHT_CORE 指定路径）
+node tests/terra-city.mjs
 node tests/terra-contract.mjs
 node tests/terra-studio.mjs
 
@@ -321,6 +340,14 @@ python3 tools/globe/dev.py --port 8899
 ```
 
 ---
+
+[性能基准](docs/performance.md) 提供短测和长测命令，输出实际绘制帧间隔与 JS 堆占用。
+
+## 项目分享
+
+[深空分享封面](docs/media/social-preview.png) · [演示与发布素材说明](docs/launch.md)
+
+封面由 Terra 自身的 WebGL 地球和合成访问轨迹渲染，沿用以下素材署名。
 
 ## 致谢与数据许可
 

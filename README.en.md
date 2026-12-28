@@ -1,6 +1,6 @@
 # Terra Console
 
-[简体中文](README.md) · **English** · [Offline Showcase](#preview-offline-showcase) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Security Guard](docs/selfhost-guard.md) · [Watch the demo](docs/media/terra-demo.mp4)
+[简体中文](README.md) · **English** · [Live demo](https://demo.terra.lijunyu.com.cn/) · [Agent tools](#cli-and-mcp) · [Offline Showcase](#preview-offline-showcase) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Security Guard](docs/selfhost-guard.md) · [Watch the demo](docs/media/terra-demo.mp4)
 
 **Watch traffic to your Linux server arrive on a 3D globe.** Follow requests from your Nginx logs, monitor host resources and site availability, and rewind the day to correlate traffic with CPU, memory and network activity.
 
@@ -12,8 +12,18 @@
 
 The dashboard UI is currently in Simplified Chinese. Preview media in `docs/media/` was recorded with local synthetic streams and contains no real host data.
 
+## CLI and MCP
+
+On the Linux collector, use `./terra status` for utilization and site counts, `./terra sites` for anonymous checks, `./terra traffic --days 7` for daily metrics, or `./terra doctor` to troubleshoot collection. Add `--json` for scripts. The CLI reads local summaries under the current OS account. The static demo has no access to them.
+
+For an MCP client on the collector, set the command to `/opt/terra-console/terra` (or an absolute path to the repository launcher) and the arguments to `["mcp"]`. It exposes four read-only tools over stdio and requires no new network listener. Use a low-privilege account and review data sharing before connecting an external model.
+
+[Configuration and examples](docs/agent-tools.md) · [Agent skill](skills/terra-console/SKILL.md) · [Changelog](CHANGELOG.md)
+
 ## Explore the dashboard
 
+- Click a visible arc to see its latest request. Select a city, click **对比城市** (compare cities), then select a second city on the globe or from the list. Both charts use the same scale and half-hour buckets through the playhead. Change the date or press Esc to clear the comparison.
+- See the [performance benchmark](docs/performance.md) for frame timing and memory sampling.
 - Press **1** for the real-time daylight globe (`deep`) or **2** for the ink landscape (`ink`). Press **F** to hide the panels for full-screen immersion with an optional bottom clock.
 - Open the calendar to replay any recorded day. Press **Space** to pause/resume, **←** / **→** to step 10 minutes (**Shift + ←/→** for 1 hour), or arrow keys inside the calendar.
 - Click **Terra** or press **.** to open the frameless, blur-free control overlay with a center radial scrim that hides surrounding panels to keep the globe and starfield clear, covering theme, privacy, rendering quality, idle immersion and wake-lock settings. Press **P** to mask site names, service labels, ports and the last two IPv4 octets before sharing your screen.
@@ -127,6 +137,7 @@ python3 -m unittest tests.test_showcase_guard -v
 PROP_N=2000 python3 -m unittest tests.test_properties
 
 # Browser E2E checks (requires Chrome and playwright-core; set PLAYWRIGHT_CORE if needed)
+node tests/terra-city.mjs
 node tests/terra-contract.mjs
 node tests/terra-studio.mjs
 
