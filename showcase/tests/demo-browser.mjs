@@ -15,6 +15,7 @@ const BUILD_SCRIPT = path.join(SHOWCASE_DIR, 'build.py');
 const REAL_SCENARIOS = path.join(SHOWCASE_DIR, 'scenarios.js');
 const FIXTURE_SCENARIOS = path.join(SHOWCASE_DIR, 'tests', 'fixture-scenarios.mjs');
 const NGINX_CONF = path.join(SHOWCASE_DIR, 'nginx-demo.conf.example');
+const GITHUB_URL = 'https://github.com/lijunyu726/terra-console';
 
 const require = createRequire(import.meta.url);
 const PW = process.env.PLAYWRIGHT_CORE || `${process.env.HOME}/.npm/_npx/9833c18b2d85bc59/node_modules/playwright-core`;
@@ -165,21 +166,29 @@ try {
   await page.goto(`${baseUrl}/?style=deep&nointro=1`, { waitUntil: 'load' });
   await page.locator('#lock').waitFor({ state: 'visible', timeout: 10000 });
 
-  const loginView = await page.evaluate(() => {
+  const loginView = await page.evaluate((ghUrl) => {
     const icon = document.querySelector('link[rel="icon"]');
     const lockText = document.getElementById('lock')?.textContent || '';
     const quick = document.getElementById('demo-enter');
+    const ghLock = document.getElementById('demo-gh-lock');
+    const ghLockRect = ghLock ? ghLock.getBoundingClientRect() : null;
     const inputs = document.querySelectorAll('#lock input').length;
     return {
       iconHref: icon?.getAttribute('href'),
       hasTitle: lockText.includes('Terra') && lockText.includes('公开演示'),
       hasSyntheticNote: lockText.includes('合成数据') && lockText.includes('无需账号'),
       quickVisible: !!quick && quick.offsetParent !== null && quick.textContent?.trim() === '进入体验',
+      ghLockOk: !!ghLock
+        && ghLock.getAttribute('href') === ghUrl
+        && ghLock.getAttribute('target') === '_blank'
+        && (ghLock.getAttribute('rel') || '').includes('noopener')
+        && (ghLock.getAttribute('rel') || '').includes('noreferrer')
+        && !!ghLockRect && ghLockRect.width > 0 && ghLockRect.height > 0,
       noInputs: inputs === 0,
       lockedClass: document.documentElement.classList.contains('locked'),
     };
-  });
-  check('极简星空序幕保留原版透明图标、无账号口令输入框并展示进入体验', loginView.iconHref === 'terra-favicon.png?v=1' && loginView.hasTitle && loginView.hasSyntheticNote && loginView.quickVisible && loginView.noInputs && loginView.lockedClass, JSON.stringify(loginView));
+  }, GITHUB_URL);
+  check('极简星空序幕保留原版透明图标、无账号口令输入框并展示进入体验与 GitHub 入口', loginView.iconHref === 'terra-favicon.png?v=1' && loginView.hasTitle && loginView.hasSyntheticNote && loginView.quickVisible && loginView.ghLockOk && loginView.noInputs && loginView.lockedClass, JSON.stringify(loginView));
 
   // 校验透明图标 PNG 本身能 200 加载且具备透明通道（尺寸正常）
   const iconOk = await page.evaluate(async () => {
@@ -196,18 +205,32 @@ try {
   await page.waitForTimeout(400);
 
   const afterQuick = await readStorageAudit(page);
-  const unlockedView = await page.evaluate(() => ({
+  const unlockedView = await page.evaluate((ghUrl) => ({
     badgeVisible: (() => {
       const el = document.getElementById('demo-badge');
       if (!el) return false;
       const cs = getComputedStyle(el);
       return cs.visibility !== 'hidden' && cs.display !== 'none' && el.textContent?.includes('演示数据');
     })(),
+    ghMastOk: (() => {
+      const el = document.getElementById('demo-gh-mast');
+      if (!el) return false;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return cs.visibility !== 'hidden'
+        && cs.display !== 'none'
+        && cs.pointerEvents === 'auto'
+        && r.width > 0 && r.height > 0
+        && el.getAttribute('href') === ghUrl
+        && el.getAttribute('target') === '_blank'
+        && (el.getAttribute('rel') || '').includes('noopener')
+        && (el.getAttribute('rel') || '').includes('noreferrer');
+    })(),
     boardLen: document.getElementById('board')?.textContent?.trim().length || 0,
     rigLen: document.getElementById('rig')?.textContent?.trim().length || 0,
     overflow: document.documentElement.scrollWidth > window.innerWidth,
-  }));
-  check('点击进入体验直接进入地球并明确标注演示数据', unlockedView.badgeVisible && unlockedView.boardLen > 0 && unlockedView.rigLen > 0 && !unlockedView.overflow, JSON.stringify(unlockedView));
+  }), GITHUB_URL);
+  check('点击进入体验直接进入地球并明确标注演示数据与刊头 GitHub 入口', unlockedView.badgeVisible && unlockedView.ghMastOk && unlockedView.boardLen > 0 && unlockedView.rigLen > 0 && !unlockedView.overflow, JSON.stringify(unlockedView));
   check('sessionStorage 仅保存局部标记且无任何凭据或 Cookie', afterQuick.ss.terra_demo_session === '1' && Object.keys(afterQuick.ss).length === 1 && !afterQuick.hasPasswordLeak && afterQuick.cookie === '', JSON.stringify(afterQuick));
 
   // 刷新页面：凭 sessionStorage 局部标记保持已进入状态，不重新锁屏
@@ -219,19 +242,27 @@ try {
   await page.keyboard.press('.');
   await page.waitForTimeout(380);
   check('打开控制中心正常', await page.locator('#ctrl-pop').isVisible());
-  const ctrlAudit = await page.evaluate(() => {
+  const ctrlAudit = await page.evaluate((ghUrl) => {
     const el = document.getElementById('ctrl-pop');
     const cs = getComputedStyle(el);
     const before = getComputedStyle(el, '::before');
+    const ghOsd = document.getElementById('demo-gh-osd');
+    const ghOsdRect = ghOsd ? ghOsd.getBoundingClientRect() : null;
     return {
       bf: cs.backdropFilter || 'none',
       beforeBf: before.backdropFilter || 'none',
       beforeBgImg: before.backgroundImage,
       fineActive: !!document.querySelector('.osd-opt[data-osd="quality"][data-val="fine"].active'),
       speed: window.__globe?.speed,
+      ghOsdOk: !!ghOsd
+        && ghOsd.getAttribute('href') === ghUrl
+        && ghOsd.getAttribute('target') === '_blank'
+        && (ghOsd.getAttribute('rel') || '').includes('noopener')
+        && (ghOsd.getAttribute('rel') || '').includes('noreferrer')
+        && !!ghOsdRect && ghOsdRect.width > 0 && ghOsdRect.height > 0,
     };
-  });
-  check('控制中心保持零 backdrop-filter 径向暗幕（::before）且默认精细画质与 600× 回放', ctrlAudit.bf === 'none' && ctrlAudit.beforeBf === 'none' && ctrlAudit.beforeBgImg.includes('radial-gradient') && ctrlAudit.fineActive && ctrlAudit.speed === 600, JSON.stringify(ctrlAudit));
+  }, GITHUB_URL);
+  check('控制中心保持零 backdrop-filter 径向暗幕（::before）、默认精细画质与 600× 回放并展示 GitHub 入口', ctrlAudit.bf === 'none' && ctrlAudit.beforeBf === 'none' && ctrlAudit.beforeBgImg.includes('radial-gradient') && ctrlAudit.fineActive && ctrlAudit.speed === 600 && ctrlAudit.ghOsdOk, JSON.stringify(ctrlAudit));
   await page.keyboard.press('2');
   await page.waitForFunction(() => document.documentElement.dataset.style === 'ink', { timeout: 3000 });
   check('切换水墨主题正常', (await page.evaluate(() => document.documentElement.dataset.style)) === 'ink');
@@ -279,12 +310,18 @@ try {
   const mobMain = await mobPage.evaluate(() => {
     const badge = document.getElementById('demo-badge');
     const br = badge ? badge.getBoundingClientRect() : null;
+    const gh = document.getElementById('demo-gh-mast');
+    const gr = gh ? gh.getBoundingClientRect() : null;
+    const launch = document.getElementById('inspect-launch');
+    const lr = launch ? launch.getBoundingClientRect() : null;
     return {
       overflow: document.documentElement.scrollWidth > window.innerWidth,
       badgeVisible: !!br && br.width > 0 && br.height > 0 && br.right <= window.innerWidth,
+      ghVisible: !!gr && gr.width > 0 && gr.height > 0 && gr.right <= window.innerWidth,
+      noOverlapWithLaunch: !gr || !lr || gr.right < lr.left,
     };
   });
-  check('手机端主界面零横向溢出且演示数据标识清晰可见', !mobMain.overflow && mobMain.badgeVisible, JSON.stringify(mobMain));
+  check('手机端主界面零横向溢出、演示数据标识与 GitHub 入口清晰可见且不与顶栏重叠', !mobMain.overflow && mobMain.badgeVisible && mobMain.ghVisible && mobMain.noOverlapWithLaunch, JSON.stringify(mobMain));
 
   await mobPage.click('#ctrl-btn');
   await mobPage.locator('#ctrl-pop').waitFor({ state: 'visible', timeout: 5000 });

@@ -75,7 +75,22 @@ SHOWCASE_OVERLAYS: tuple[tuple[str, str], ...] = (
     ("demo.css", "demo.css"),
 )
 
-DEMO_VAULT_HTML = """<div class="vault" id="vault" hidden>
+GITHUB_REPO_URL = "https://github.com/lijunyu726/terra-console"
+
+GITHUB_ICON_SVG = (
+    '<svg viewBox="0 0 16 16" aria-hidden="true">'
+    '<path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59'
+    '.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94'
+    '-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82'
+    '.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 '
+    '0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.5 7.5 0 '
+    '0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 '
+    '2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 '
+    '0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>'
+    '</svg>'
+)
+
+DEMO_VAULT_HTML = f"""<div class="vault" id="vault" hidden>
   <form class="lock demo-lock" id="lock" autocomplete="off" novalidate hidden>
     <div class="lh"><h3>Terra</h3><span>公开演示</span></div>
     <div class="demo-brief">
@@ -83,6 +98,9 @@ DEMO_VAULT_HTML = """<div class="vault" id="vault" hidden>
       <p class="demo-note">30 天离线合成数据 · 不含真实服务器信息，无需账号</p>
     </div>
     <button type="submit" class="go demo-quick" id="demo-enter" data-demo-quick>进入体验</button>
+    <div class="demo-links">
+      <a class="demo-gh-lock" id="demo-gh-lock" href="{GITHUB_REPO_URL}" target="_blank" rel="noopener noreferrer" aria-label="前往 Terra Console GitHub 仓库">{GITHUB_ICON_SVG}<span>GitHub 仓库</span><i aria-hidden="true">↗</i></a>
+    </div>
     <p class="lst" id="lst" role="status" aria-live="polite" hidden><span></span></p>
   </form>
 </div>"""
@@ -90,6 +108,15 @@ DEMO_VAULT_HTML = """<div class="vault" id="vault" hidden>
 DEMO_BADGE_HTML = (
     '<em class="demo-tag" id="demo-badge" '
     'title="当前展示为离线合成演示数据，不连接真实服务器">演示数据</em>'
+    f'<a class="demo-gh" id="demo-gh-mast" href="{GITHUB_REPO_URL}" '
+    'target="_blank" rel="noopener noreferrer" '
+    'title="在 GitHub 查看 Terra Console 源码" aria-label="GitHub 仓库">'
+    f'{GITHUB_ICON_SVG}<em class="demo-gh-txt">GitHub</em></a>'
+)
+
+DEMO_OSD_GITHUB_HTML = (
+    f'<a class="osd-act demo-gh-osd" id="demo-gh-osd" href="{GITHUB_REPO_URL}" '
+    'target="_blank" rel="noopener noreferrer">GitHub ↗</a>\n      '
 )
 
 
@@ -123,6 +150,12 @@ def render_demo_index(source_html: str) -> str:
     html, count = ttl_pattern.subn(lambda m: m.group(1) + DEMO_BADGE_HTML + m.group(2), html)
     if count != 1:
         raise RuntimeError(f"处理 web/index.html 时未唯一命中刊头标识插入点（命中 {count} 次）")
+    html = _replace_once(
+        html,
+        r'<button type="button" class="osd-act out" id="out"',
+        DEMO_OSD_GITHUB_HTML + '<button type="button" class="osd-act out" id="out"',
+        "控制中心底部操作行插入点",
+    )
     return html
 
 
@@ -165,7 +198,7 @@ def verify_dist(dist_dir: Path) -> None:
         raise RuntimeError("产物 index.html 标题与主站不一致，应为 <title>Terra · 服务器监控</title>")
     if 'href="terra-favicon.png?v=1"' not in index_html:
         raise RuntimeError("产物 index.html 未保留原版透明图标 terra-favicon.png?v=1")
-    for token in ("公开演示", "进入体验", "演示数据"):
+    for token in ("公开演示", "进入体验", "演示数据", GITHUB_REPO_URL, "demo-gh-lock", "demo-gh-mast", "demo-gh-osd"):
         if token not in index_html:
             raise RuntimeError(f"产物 index.html 缺少预期内容：{token}")
     if re.search(r"<input\b", index_html, flags=re.IGNORECASE):

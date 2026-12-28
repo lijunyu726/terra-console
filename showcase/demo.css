@@ -31,6 +31,53 @@
   color: var(--bg);
 }
 
+/* 星空序幕次级外链：与主按钮区分层级，延续纯文字光学排印 */
+.demo-lock .demo-links {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.demo-lock .demo-gh-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px 10px;
+  color: var(--dim);
+  font: 400 11.5px/1.4 var(--sans);
+  letter-spacing: .16em;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .18s ease, border-color .18s ease;
+}
+
+.demo-lock .demo-gh-lock svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.demo-lock .demo-gh-lock i {
+  font-style: normal;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  opacity: .75;
+}
+
+.demo-lock .demo-gh-lock:hover,
+.demo-lock .demo-gh-lock:focus-visible {
+  color: var(--lk-hi);
+  border-bottom-color: var(--lk-line);
+  outline: none;
+}
+
+.demo-lock .demo-gh-lock:focus-visible {
+  outline: 1px solid var(--lk-hi);
+  outline-offset: 3px;
+}
+
 /* 主界面明确演示数据标识：0px 直角、无阴影、无磨砂，随深空/水墨主题变量同步切换 */
 .mast .ttl .demo-tag {
   display: inline-flex;
@@ -53,11 +100,83 @@ html[data-style=ink] .mast .ttl .demo-tag {
   color: var(--seal, #a8322a);
 }
 
+/* 主界面左上刊头 GitHub 入口：0px 直角、无阴影无磨砂，深空/水墨自动跟随 */
+.mast .ttl .demo-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius: 0;
+  color: var(--dim);
+  background: none;
+  box-shadow: none;
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: color .18s ease, border-color .18s ease, background-color .18s ease;
+}
+
+.mast .ttl .demo-gh svg {
+  width: 12.5px;
+  height: 12.5px;
+  flex: none;
+}
+
+.mast .ttl .demo-gh .demo-gh-txt {
+  font-style: normal;
+  font: 400 10.5px/1 var(--mono);
+  letter-spacing: .06em;
+}
+
+.mast .ttl .demo-gh:hover,
+.mast .ttl .demo-gh:focus-visible {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 42%, transparent);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.mast .ttl .demo-gh:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* 控制中心底部 GitHub 动作项：复用 .osd-act 样式，去除默认下划线 */
+.osd-act.demo-gh-osd {
+  text-decoration: none;
+}
+
 html:is(.locked, .opening, .ts-rest) .demo-tag,
-body.ambient .demo-tag {
+body.ambient .demo-tag,
+html:is(.locked, .opening, .ts-rest) .demo-gh,
+body.ambient .demo-gh {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
+}
+
+@media (max-width: 960px) {
+  .mast .ttl {
+    gap: 8px;
+  }
+
+  .mast .ttl .demo-gh {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    justify-content: center;
+    border-color: transparent;
+  }
+
+  .mast .ttl .demo-gh svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .mast .ttl .demo-gh .demo-gh-txt {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
