@@ -156,7 +156,7 @@ body.ambient .demo-gh {
   pointer-events: none;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1080px) {
   .mast .ttl {
     gap: 8px;
   }
@@ -195,4 +195,16 @@ body.ambient .demo-gh {
     font-size: 9.5px;
     letter-spacing: .1em;
   }
+}
+
+/* 最窄手机给右侧三个入口留出空间，同时保留演示标记与仓库入口。 */
+@media (max-width: 370px) {
+  .mast .ttl { gap: 3px; }
+  .mast .ttl .demo-tag { padding-inline: 3px; letter-spacing: 0; }
+  #inspect-launch { right: 8px; gap: 6px; }
+  .inspect-launch .dock-item { padding-inline: 0; letter-spacing: .1em; }
+}
+
+@media (min-width: 761px) and (max-width: 880px) {
+  .mast #hostmeta { display: none; }
 }

@@ -43,5 +43,6 @@ node tests/terra-host-model.mjs
 node tests/terra-activity.mjs
 node tests/terra-alias.mjs
 node tests/terra-nodes.mjs
+node tests/terra-timeline.mjs
 node tests/terra-studio.mjs --logic
 python3 -m unittest discover -s tests -q

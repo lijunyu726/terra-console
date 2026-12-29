@@ -214,7 +214,9 @@ try {
     })(),
     ghMastOk: (() => {
       const el = document.getElementById('demo-gh-mast');
-      if (!el) return false;
+      const icon = el?.querySelector('svg path')?.getBBox();
+      // 链接可点时仍需检查路径是否只绘出了半个图标。
+      if (!icon || icon.width < 15 || icon.height < 15) return false;
       const cs = getComputedStyle(el);
       const r = el.getBoundingClientRect();
       return cs.visibility !== 'hidden'

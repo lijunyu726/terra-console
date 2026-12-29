@@ -1,0 +1,39 @@
+/* 顶中导航项：常态微柔外周态（>=84% 前景亮度，过最差底图 WCAG AA），悬停/激活清晰提亮 + 1.5px 刻度底线 */
+.dock-item {
+  position: relative; display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 2px; border-radius: var(--ui-r);
+  color: color-mix(in srgb, var(--ink) 84%, transparent);
+  font: 400 12px/1 var(--head); letter-spacing: .2em;
+  white-space: nowrap; transition: color .18s ease;
+}
+html[data-style=ink] .dock-item {
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+  font-size: 13px; letter-spacing: .26em;
+}
+.dock-item svg { width: 13px; height: 13px; flex: none; stroke-width: 1.15; opacity: .76; transition: opacity .18s; }
+.dock-item:hover { color: var(--ink); }
+.dock-item:hover svg { opacity: 1; }
+.dock-item:focus-visible { outline: 1px solid var(--ink); outline-offset: 4px; }
+.dock-item:is(.on, [aria-pressed="true"]) { color: var(--ink); font-weight: 500; }
+html[data-style=ink] .dock-item:is(.on, [aria-pressed="true"]) { color: var(--seal, var(--ink)); }
+.dock-item:is(.on, [aria-pressed="true"]) svg { opacity: 1; }
+.dock-item:is(.on, [aria-pressed="true"])::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px;
+  background: var(--ui-accent-bar);
+}
+.dock-sep { width: 1px; height: 12px; margin: 0 -6px; background: var(--ui-edge); flex: none; }
+.dock-k {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 3px; border: 0; border-radius: var(--ui-r);
+  color: color-mix(in srgb, var(--ink) 66%, transparent);
+  font: 11px/1 var(--mono); letter-spacing: .04em;
+  transition: color .16s ease;
+}
+.dock-k:hover { color: var(--ink); }
+.dock-k:focus-visible { outline: 1px solid var(--ink); outline-offset: 4px; }
+.dock-k svg { width: 12px; height: 12px; stroke-width: 1.25; }
+
+.dock-k kbd { font: inherit; letter-spacing: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  .dock-item, .dock-item svg, .dock-k { transition: none; }
+}

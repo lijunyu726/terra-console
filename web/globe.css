@@ -214,11 +214,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .spd button:focus-visible{outline:1px solid var(--dim);outline-offset:1px}
 /* 时间轴读数：右上角一行，播放头那一刻的 CPU / 内存 + 这一天的峰值和均值；线型和时间轴上沿那道对得上 */
 /* 指着时间轴时的小提示 */
-.tip{position:absolute;left:0;bottom:calc(100% + 4px);transform:translateX(-50%);z-index:2;padding:4px 9px;white-space:nowrap;font-size:11px;color:var(--dim);background:var(--card-bg);border:1px solid var(--card-line);border-radius:calc(var(--card-r) * .6);box-shadow:var(--card-shadow);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;transition:opacity .15s;pointer-events:none}
-.tip.on{opacity:1}
-.tip b{font:500 12px var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
-.tip small{font-size:10px;color:var(--faint)}
-.tip em{font-style:normal;color:var(--warm);margin-left:10px;letter-spacing:.06em}
 .note{position:fixed;left:36px;bottom:92px;font-size:10.5px;letter-spacing:.14em;color:var(--faint);pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 8px var(--bg),0 0 14px var(--bg)}
 /* 指着时间轴时：提示和帮助行别叠在一起 */
 .tl-hover .note{opacity:0;transition:opacity .15s}

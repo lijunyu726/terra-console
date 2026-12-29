@@ -68,6 +68,9 @@
 
 ## 访问与主机分析
 
+- `web/terra-dock.{js,css}`、`web/traffic-plot.{js,css}` 与 `web/timeline.js` 是两版共用的源文件。这里只提供通用组件。由调用方传入菜单、分桶和回放回调。改动后运行 `node tests/terra-timeline.mjs`，再跑下方浏览器验收。回退需同时恢复调用方和展示包白名单。
+- 每小时总请求按已播放事件统计，5xx 已包括在内。时间轴每格 10 分钟，悬停不跳转，拖动松手时精确定位。两张图各自保留原来的时间范围。
+- 顶栏按钮、分隔线和搜索快捷键共用 `web/terra-dock.css`，首页与全屏分析层复用同一组按钮。断点和位置由 `inspector.css` 负责，内容与动效分别在 `inspector-content.css`、`inspector-motion.css`。新增资源要同步更新展示包白名单。
 - `inspector.js` 由地球页按需加载，原生对话框与控制中心互斥。访问统计取打开或更新时的播放头，主机采样独立于回放。关闭后释放分析结果并中止未完成的磁盘请求。图中节点只用名册下标、文字按隐私模式映射，CSV 限定日期和整数。
 - 磁盘指标沿用 `metrics/day` 返回的第 10 项，老记录缺失时留空。主机页用采样时间判定过期，缺测维持未知。停机确认及跨午夜的日汇总在 `live-summary.js`。动态加载的模块和 CSS 同步加入 `showcase/build.py` 白名单。
 - `showcase/feed.js` 独有 `exampleAt(t)`，依据已发生的合成停机生成独立快照。展示包仅使用合成数据，自托管没有示例数据回退。验收用 `node tests/terra-inspector.mjs` 覆盖两种来源、隐私、触屏、回放和中止请求。若需回退，同步恢复前端与展示包白名单，重新构建静态资源。

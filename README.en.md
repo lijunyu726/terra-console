@@ -22,7 +22,8 @@ For an MCP client on the collector, set the command to `/opt/terra-console/terra
 
 ## Explore the dashboard
 
-- Open **访问** to review hourly traffic, download 7- or 30-day CSV reports, or jump back to the start of an outage. Counts stop at the playhead. Missing data stays blank in the export.
+- Hover over the timeline to inspect a ten-minute interval. Drag to replay it. The total includes 5xx responses.
+- Open **访问** to review hourly traffic, download 7- or 30-day CSV reports, or jump back to the start of an outage. Hourly bars show request counts up to the playhead. A lighter bar marks an incomplete hour. Missing data stays blank in the export.
 - Open **主机** to check a timestamped health snapshot, trace shared services, or estimate when disk usage could reach 90%. These views use the latest available host data independently of the replay. In the static showcase, **查看故障样本** opens an isolated sample from a synthetic outage.
 - Press **⌘K** or **Ctrl K** to find a view. Press **Esc** to return to the globe.
 - Click a visible arc to see its latest request. Select a city, click **对比城市** (compare cities), then select a second city on the globe or from the list. Both charts use the same scale and half-hour buckets through the playhead. Change the date or press Esc to clear the comparison.

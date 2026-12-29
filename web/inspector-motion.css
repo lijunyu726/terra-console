@@ -1,0 +1,36 @@
+/* 首页退场后依次显示顶栏、页签和正文。用过渡保留中途反向时的当前位置。 */
+@media (prefers-reduced-motion: no-preference) {
+  #inspector[open]::backdrop {
+    opacity: 1;
+    transition: opacity 180ms cubic-bezier(.22,1,.36,1);
+  }
+  #inspector[open].leaving::backdrop {
+    opacity: 0;
+    transition: opacity 135ms ease-out 120ms;
+  }
+  #inspector[open] .ix-head { --ix-enter: 190ms; --ix-exit: 35ms; }
+  #inspector[open] .ix-shelf { --ix-enter: 235ms; --ix-exit: 18ms; }
+  #inspector[open] :is(.ix-scroll,.ix-note) { --ix-enter: 280ms; --ix-duration: 100ms; }
+  #inspector[open] .ix-shell > * {
+    opacity: 1;
+    transform: none;
+    transition-property: opacity, transform;
+    transition-delay: var(--ix-enter);
+    transition-duration: var(--ix-duration,130ms);
+    transition-timing-function: cubic-bezier(.22,1,.36,1);
+  }
+  @starting-style {
+    #inspector[open]::backdrop { opacity: 0; }
+    #inspector[open]:not(.ix-switched) .ix-shell > * { opacity: 0; transform: translateY(6px); }
+  }
+  #inspector[open].leaving .ix-shell > * {
+    opacity: 0;
+    transform: translateY(5px);
+    transition-delay: var(--ix-exit,0ms);
+    transition-duration: 85ms;
+    transition-timing-function: cubic-bezier(.4,0,.2,1);
+  }
+  html.ix-return:not(.inspecting,.ctrl-open) body > :is(#hud,.mast,.side,.deck,.rig,.card,.cap,.cal,.route-focus,.city-pin,.inspect-launch,.ts-toast) {
+    transition: opacity 145ms cubic-bezier(.22,1,.36,1);
+  }
+}

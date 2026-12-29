@@ -6,6 +6,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkTimeline } from './terra-timeline.mjs';
+import { dayStart } from '../web/feed.js';
 import { createDemoFeed } from '../showcase/scenarios.js';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -98,7 +100,7 @@ async function exercise(kind,width,height,style,reduce) {
     const open=key=>page.locator('#inspect-launch [data-view="'+key+'"]').click();
     assert(!resources.includes('inspector.js'),'分析模块应按需加载');
     if (demo && width<600) {
-      for (const [w,h] of [[320,568],[768,1024],[820,1024],[width,height]]) {
+      for (const [w,h] of [[320,568],[761,1024],[768,1024],[820,1024],[881,1024],[961,800],[1081,800],[width,height]]) {
         await page.setViewportSize({width:w,height:h});
         await page.waitForFunction(([w,h])=>innerWidth===w && innerHeight===h, [w,h]);
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -120,13 +122,36 @@ async function exercise(kind,width,height,style,reduce) {
       assert(await page.evaluate(()=>__globe.disc.y+__globe.disc.r <
         document.querySelector('.side').getBoundingClientRect().top),'初始地球不应压住排行');
     }
+    if (width>1080 && style==='deep') {
+      const metrics=await page.locator('#inspect-launch').evaluate(nav=>{
+        const css=s=>getComputedStyle(nav.querySelector(s));
+        const item=css('.dock-item');
+        return [item.fontSize,item.fontWeight,item.gap,css('.dock-item svg').width,
+          css('.dock-k svg').width,css('kbd').fontSize,getComputedStyle(nav).gap];
+      });
+      assert.deepEqual(metrics,['12px','400','5px','13px','12px','11px','22px'],'桌面顶栏排印与图标');
+    }
     await shot('home');
+    await checkTimeline(page,dayStart(await page.evaluate(()=>__globe.day)),{touch:width<600,shot});
     await open('health');
     await main.locator('.ix-gauge strong').waitFor();
     assert.equal(await main.evaluate(el=>getComputedStyle(el,'::backdrop').backdropFilter),'none');
     assert.equal(await button('example').count(),demo?1:0);
     assert.equal(await main.locator('.ix-stat').count(),3);
     await size('health'); await shot('health');
+    if (reduce) {
+      assert.equal(await main.evaluate(el=>el.querySelector('.ix-shell').getAnimations({subtree:true})
+        .some(a=>a.effect.target.matches('.ix-head,.ix-shelf,.ix-scroll'))),false);
+    } else {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Control+k');
+      await main.locator('.ix-query input').waitFor();
+      await page.waitForTimeout(400);
+      assert(await main.isVisible(),'快速重开时旧关闭回调不能移除搜索');
+      await shot('search');
+      await main.locator('.ix-nav [data-view=health]').click();
+      await main.locator('.ix-gauge strong').waitFor();
+    }
     if (demo) {
       await button('example').click();
       await main.locator('.ix-P0').first().waitFor();
@@ -182,6 +207,24 @@ async function exercise(kind,width,height,style,reduce) {
     await view('flow').click();
     await main.locator('.ix-bars').waitFor();
     assert.equal(await main.locator('.ix-bars button').count(),24);
+    await main.locator('.hour-value.high').waitFor();
+    const marks=await main.locator('.ix-bars').evaluate(chart=>{
+      const labels=[...chart.querySelectorAll('.hour-value')];
+      const visible=labels.filter(el=>getComputedStyle(el).visibility==='visible').map(el=>el.getBoundingClientRect());
+      return {
+        sum:labels.reduce((sum,el)=>sum+Number(el.textContent),0),
+        req:Number(document.querySelector('.ix-value b').textContent.replaceAll(',','')),
+        cutoff:labels.at(-1).dataset.hour,
+        clear:visible.every((r,i)=>!i||r.left>=visible[i-1].right-1),
+        partial:labels.at(-1).classList.contains('partial')
+      };
+    });
+    assert.equal(marks.sum,marks.req);
+    assert.equal(marks.cutoff,'17');
+    assert(marks.clear && marks.partial);
+    await main.locator('.ix-bars button.peak').focus();
+    assert.match(await main.locator('.ix-hour-info').innerText(),/次请求.*真人.*机器.*5xx/);
+    await main.locator('.ix-tabs button[aria-pressed=true]').focus();
     await size('flow'); await shot('flow');
     await view('period').click();
     assert.equal(await main.locator('button.ix-period').count(),7);

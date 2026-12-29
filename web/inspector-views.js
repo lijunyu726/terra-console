@@ -1,6 +1,7 @@
 // 全屏视图只生成标记。动态名称统一转义，按钮绑定名册下标，避免在属性里暴露原名。
 import { PLACE, siteName, aliasAt, isPrivate } from './sites.js';
 import { addDays, dayStart } from './feed.js';
+import { hourNumbers, hourRange } from './traffic-plot.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
@@ -100,7 +101,8 @@ export function graphView(graph, filter, query, selected) {
     (d.sites.length>1 ? ` · ${d.sites.length} 站共用` : ''),'b'+d.i,
     backend===d,backend ? d!==backend : chosen && !chosen.deps.includes(d.id))).join('');
   return `<div class="ix-relation" aria-live="polite">${detail}</div>
-    ${!count ? empty('没有符合条件的网站') : `<div class="ix-graph ${chosen||backend?'selected':''}">
+    ${!count ? empty('没有符合条件的网站') : `<div class="ix-topology-labels"><span>网站</span><span>后端服务</span></div>
+      <div class="ix-graph ${chosen||backend?'selected':''}">
       <div class="ix-nodes">${left}</div>
       <svg aria-hidden="true" viewBox="0 0 100 ${count*60}" preserveAspectRatio="none">${wires.join('')}</svg>
       <div class="ix-nodes">${right||empty('未登记服务')}</div>
@@ -150,24 +152,30 @@ export function diskView(d, today, failed) {
 const hour = i => two(i)+':00';
 const percentOf = (a,b) => b ? pct(100*a/b) : '—';
 export function flowView(s) {
-  const max = s.bins[s.peak]?.req || 1, start = dayStart(s.day);
+  const max = s.bins[s.peak]?.req || 1, elapsed = s.at - dayStart(s.day);
+  const numbers = hourNumbers(s.bins.map(b=>b.req),elapsed,max);
   const bars = s.bins.map((b,i)=>{
-    const future = start+i*3600 > s.at, label = hour(i)+' · '+n(b.req)+' 次请求 · '+n(b.s5)+' 次 5xx';
-    return `<button data-action="hour" data-i="${i}" ${!b.req ? 'disabled' : ''} title="${future ? '尚未播放' : label}" aria-label="${future ? hour(i)+' 尚未播放' : label}"
-      class="${future?'future':i===s.peak?'peak':''}"><i style="height:${100*b.req/max}%"><em style="height:${100*b.s5/(b.req||1)}%"></em></i></button>`;
+    const range = hourRange(i,elapsed), partial = range && elapsed < (i+1)*3600;
+    const label = range ? `${range} · ${n(b.req)} 次请求 · 真人 ${n(b.human)} · 机器 ${n(b.req-b.human)} · 5xx ${n(b.s5)}` : hour(i)+' 尚未播放';
+    const classes = [!range && 'future', i===s.peak && 'peak', partial && 'partial'].filter(Boolean).join(' ');
+    return `<button data-action="hour" data-i="${i}" ${!range || !b.req ? 'disabled' : ''} aria-label="${label}"
+      class="${classes}"><i style="height:${100*b.req/max}%"><em style="height:${100*b.s5/(b.req||1)}%"></em></i></button>`;
   }).join('');
+  const last = Math.floor(elapsed/3600);
+  const latest = s.bins[last] ? `${hourRange(last,elapsed)} · ${n(s.bins[last].req)} 次（未满一小时）` : '';
   const rows = s.sites.map((r,i)=>`<button class="ix-row" data-action="flow-site" data-i="${i}">
     <b>${site(r.id)}</b><span>${n(r.req)}</span><span>${n(r.s4)}</span><span class="${r.s5?'ix-down':''}">${n(r.s5)}</span>${arrow}</button>`).join('');
   return `<div class="ix-figures">
       ${point('请求',n(s.req),'其中真人请求 '+n(s.human))}
       ${point('估算访客',n(s.people),'当日去重')}
       ${point('5xx 占比',percentOf(s.s5,s.req),'4xx '+n(s.s4)+' · 5xx '+n(s.s5))}
-    </div><h3>每小时请求量<small>${s.peak<0 ? '暂无访问' : `高峰 ${hour(s.peak)} · ${n(max)} 次`}</small></h3>
-    <div class="ix-bars" aria-label="点柱形回到该时段">${bars}</div>
+    </div>
+    <div class="ix-flow"><section><h3>每小时请求量<small>${s.peak<0 ? '暂无访问' : `高峰 ${hour(s.peak)} · ${n(max)} 次`}</small></h3>
+    <div class="ix-bars" aria-label="点柱形回到该时段">${bars}${numbers}</div>
     <div class="ix-axis">${[0,6,12,18,24].map(i=>`<span>${hour(i)}</span>`).join('')}</div>
-    <p class="ix-key">选择时段开始回放 · 红色为 5xx</p>
-    <h3>按网站查看轨迹</h3>
-    ${rows ? `<div class="ix-row ix-columns"><span>网站</span><span>请求</span><span>4xx</span><span>5xx</span></div>${rows}` : empty('播放头之前没有请求记录')}`;
+    <p class="ix-key ix-hour-info"><span>${latest || '选择时段开始回放'} · 红色为 5xx</span><span hidden></span></p></section>
+    <section><h3>按网站查看轨迹</h3>
+    ${rows ? `<div class="ix-row ix-columns"><span>网站</span><span>请求</span><span>4xx</span><span>5xx</span></div>${rows}` : empty('播放头之前没有请求记录')}</section></div>`;
 }
 export function reportView(rows) {
   const max = Math.max(1,...rows.map(r=>r.req??0));

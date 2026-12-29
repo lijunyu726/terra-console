@@ -7,7 +7,7 @@ const empty = () => ({ req: 0, s4: 0, s5: 0 });
 // 只有打开分析页时才遍历已播放片段，结果不保留访客标识和原始事件。
 export function activityAt(events, day, at) {
   const start = dayStart(day);
-  const bins = Array.from({length: 24}, empty), totals = empty(), visitors = new Set(), sites = new Map();
+  const bins = Array.from({length: 24}, () => ({...empty(), human: 0})), totals = empty(), visitors = new Set(), sites = new Map();
   let human = 0;
   for (const e of events) {
     if (!Number.isFinite(e?.t) || !Number.isFinite(e.tp ?? e.t) || !Number.isFinite(at) ||
@@ -15,7 +15,7 @@ export function activityAt(events, day, at) {
     const hour = Math.floor((e.t - start) / 3600);
     const id = typeof e.site === 'string' && e.site ? e.site : 'bare';
     if (id !== 'bare' && !isBot(e)) {
-      human++;
+      human++; bins[hour].human++;
       if (e.v != null) visitors.add(e.v);
     }
     let site = sites.get(id);

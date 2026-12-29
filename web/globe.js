@@ -6,6 +6,8 @@
 // “来一条请求”只走 ingest(event)：今天的由实时接口喂（晚几秒按各自的时刻放出来），别的日子由那天的日志回放喂；数据源见 feed.js。
 import { STYLES, styleById } from './styles.js';
 import { SKY, SKY_GMST, SKY_RECT, skyBasis } from './sky.js';
+import { dockIcons, mountDock } from './terra-dock.js';
+import { mountTimeline } from './timeline.js';
 import { hitArc } from './arc-hit.js';
 import { emptyDay, countEvent, siteChanges } from './live-summary.js';
 import { boot as bootFeed, unlock as unlockFeed, logout, startLive, startState, startDays, dayKey, dayStart, prepare, byTp, playTime, isBot, many5xx, bad5xx, HOST } from './feed.js';
@@ -1262,6 +1264,7 @@ function setDay(key, events, at) {
   if (key !== viewKey && (pinned || pick?.c)) choose(null);
   if (key !== viewKey && routeSite !== null) focusRoutes(null);
   if (key !== METRICS.key) { METRICS.key = null; METRICS.pts = []; loadMetrics(key); }
+  timeline.reset();
   viewKey = key; T0 = dayStart(key); T1 = T0 + 86400; EV = events;
   binH.fill(0); binB.fill(0); bin5.fill(0); binMax = 1; CITY_DAY.clear(); daySites = {}; day5 = 0;
   for (const e of EV) { binAdd(e); cityDayAdd(e); }
@@ -1289,7 +1292,7 @@ function seek(t) {
 // 每一帧推进（frame 里调）
 function advance(dt) {
   if (nowS() - LAG >= dayStart(today.key) + 86400) rollToday();
-  if (!playing || scrubbing) return;
+  if (!playing || timeline.dragging) return;
   if (live) {
     const t = nowS() - LAG;
     if (t - simT > 20) {                   // 标签页藏了一阵、或者卡住了：前面那段静静补上，只放最后几秒
@@ -1392,7 +1395,6 @@ spdEl.onclick = e => { const v = e.target.closest('button')?.dataset.s; if (v ==
 // 十分钟一格，暖色人、冷色机器；柱顶的红色是这一格里的 5xx（占多少画多高）。
 // 宕机单独画在轴下面的细带上（一个站一道，起止各一道短竖线）：一个站停了一整天时细带横贯全天，柱顶的红照样能指出哪一段出过 5xx。
 // 今天“现在”往右是虚线（还没到）
-const histEl = document.getElementById('hist'), hc = histEl.getContext('2d');
 const BIN = 600, NB = 144, binH = new Float32Array(NB), binB = new Float32Array(NB), bin5 = new Float32Array(NB), binNight = new Float32Array(NB);
 let binMax = 1, downBars = [], daySites = {}, day5 = 0;
 function binAdd(e) {
@@ -1435,87 +1437,16 @@ function metricAt(t) {
   const p = lo > 0 && Math.abs(a[lo - 1][0] - t) < Math.abs(a[lo][0] - t) ? a[lo - 1] : a[lo];
   return Math.abs(p[0] - t) <= 120 ? p : null;
 }
-const tipEl = document.getElementById('tip');
-let hoverT = null;
-function drawHist() {
-  const r = histEl.getBoundingClientRect(); if (!r.width || !T0) return;
-  const w = r.width, h = r.height, dpr = DPR, S = SD(), P = S.hist, pa = P.pastA || [0.95, 0.42], fa = P.futA || [0.25, 0.13];
-  if (histEl.width !== Math.round(w * dpr) || histEl.height !== Math.round(h * dpr)) { histEl.width = Math.round(w * dpr); histEl.height = Math.round(h * dpr); }
-  hc.setTransform(dpr, 0, 0, dpr, 0, 0); hc.clearRect(0, 0, w, h);
-  const base = h - 19, top = 4, bw = w / NB, X = t => (t - T0) / 86400 * w, xNow = X(simT);
-  const xEdge = isToday() ? X(nowS() - LAG) : w, bad = S.hud.st.down;
-  for (let i = 0; i < NB; i++) {                       // 上海的夜：底下压一层更深的条
-    const n = 1 - Math.min(1, Math.max(0, (binNight[i] + 0.1) / 0.2));
-    if (n > 0) { hc.fillStyle = rgbaA(P.night, (P.nightA || 0.05) * n * (i * bw > xEdge ? 0.5 : 1)); hc.fillRect(i * bw, top, bw + .5, base - top); }
-  }
-  for (let i = 0; i < NB; i++) {
-    const past = (i + 1) * bw <= xNow + 0.5, total = binH[i] + binB[i]; if (!total) continue;
-    const ht = Math.sqrt(total / binMax) * (base - top - 2), hh = binH[i] ? Math.max(1.5, ht * binH[i] / total) : 0;
-    hc.fillStyle = rgbaA(P.bot, past ? pa[1] : fa[1]); hc.fillRect(i * bw + .5, base - ht, Math.max(1, bw - 1), ht - hh);
-    if (hh) { hc.fillStyle = rgbaA(P.human, past ? pa[0] : fa[0]); hc.fillRect(i * bw + .5, base - hh, Math.max(1, bw - 1), hh); }
-    if (bin5[i]) {                                     // 5xx：压在柱顶，占多少画多高，至少 2 像素
-      const h5 = Math.max(2, ht * bin5[i] / total);
-      hc.fillStyle = rgbaA(bad, past ? 0.95 : 0.4); hc.fillRect(i * bw + .5, base - ht, Math.max(1, bw - 1), Math.min(ht, h5));
-      hc.beginPath(); hc.arc(i * bw + bw / 2, Math.max(top, base - ht - 3.5), 1.3, 0, 6.283); hc.fill();   // 柱顶上再点一个点：有的画法“人”的柱子本身就是红的，靠点分得开
-    }
-  }
-  hc.fillStyle = P.axis; hc.fillRect(0, base, Math.min(w, xEdge), 1);
-  if (xEdge < w) {                                     // 还没到的未来：虚线
-    for (let x = xEdge + 3; x < w; x += 6) hc.fillRect(x, base, 2.5, 1);
-  }
-  // 宕机：轴下一个站一道细带（最多三道），起止各一道短竖线；还没恢复的右端不封口
-  const lanes = [...new Set(downBars.map(d => d.site))].slice(0, 3);
-  for (const d of downBars) {
-    const k = lanes.indexOf(d.site); if (k < 0) continue;
-    const y = base + 3 + k * 3, x0 = X(d.a), x1 = X(d.b);
-    hc.fillStyle = rgbaA(bad, 0.55); hc.fillRect(x0, y, Math.max(2, x1 - x0), 1.6);
-    hc.fillStyle = rgbaA(bad, 0.95);
-    if (d.a > T0 + 1) hc.fillRect(x0, y - 2, 1.2, 5.6);
-    if (!d.open && d.b < T1 - 1) hc.fillRect(x1 - 1.2, y - 2, 1.2, 5.6);
-  }
-  hc.font = `10px ${S.hud.mono}`; hc.textBaseline = 'alphabetic';
-  for (let k = 0, step = w < 280 ? 12 : w < 560 ? 6 : 3; k <= 24; k += step) {
-    const x = k / 24 * w;
-    hc.fillStyle = P.tick; hc.fillRect(Math.min(w - 1, x), base, 1, 3);
-    hc.fillStyle = P.label; hc.textAlign = k === 0 ? 'left' : k === 24 ? 'right' : 'center';
-    hc.fillText(String(k).padStart(2, '0') + ':00', k === 0 ? 0 : x, h - 1);
-  }
-  if (isToday() && !live && xEdge - xNow > 24) {       // 回放今天时，标出“现在”在哪
-    hc.fillStyle = P.label; hc.fillRect(Math.round(xEdge) - .5, top + 2, 1, base - top - 2);
-  }
-  if (hoverT != null) {                                // 鼠标指着的时刻：一道虚线
-    const xh = X(hoverT); hc.fillStyle = P.label;
-    for (let y = top - 3; y < base + 3; y += 4) hc.fillRect(Math.round(xh) - .5, y, 1, 2);
-  }
-  hc.fillStyle = P.cursor; hc.fillRect(Math.round(xNow) - .5, top - 3, 1.5, base - (top - 3) + 3);
-  hc.beginPath(); hc.arc(xNow, top - 3, 2.5, 0, 6.283); hc.fill();
-}
-// 指着时间轴：小提示写那个时刻、那十分钟的人和机器、CPU；此刻模式下提示“点击从此处回放”
-function histHover(e) {
-  const r = histEl.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = T0 + f * 86400;
-  const edge = isToday() ? nowS() - LAG : T1;
-  if (t > edge) { histLeave(); return; }
-  hoverT = t;
-  const i = Math.max(0, Math.min(NB - 1, Math.floor((t - T0) / BIN))), p = metricAt(t);
-  tipEl.innerHTML = `<b>${hmOf(t)}</b> · 真人 ${n0(binH[i])} · 机器 ${n0(binB[i])}${binH[i] + binB[i] ? '<small>（这 10 分钟）</small>' : ''}${p ? ` · CPU ${p[1]}% · 内存 ${p[2]}%` : ''}${live ? '<em>点击从此处回放</em>' : ''}`;
-  tipEl.style.left = Math.round(Math.max(70, Math.min(r.width - 70, f * r.width))) + 'px';
-  tipEl.classList.add('on'); document.body.classList.add('tl-hover');
-  drawHist();
-}
-function histLeave() { if (hoverT == null && !tipEl.classList.contains('on')) return; hoverT = null; tipEl.classList.remove('on'); document.body.classList.remove('tl-hover'); drawHist(); }
-let scrubbing = false, lastScrub = 0;
-function scrubTo(e) {
-  const r = histEl.getBoundingClientRect(), t = T0 + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 86400;
-  if (isToday() && t >= nowS() - LAG - 60) { if (!live) setLive(true); }       // 拖到“现在”或更右：接回实时
-  else { if (live) { live = false; syncUi(); } seek(t); nav?.notifyTimeChange(); }
-  drawHist();
-}
-histEl.addEventListener('pointerdown', e => { histEl.setPointerCapture(e.pointerId); scrubbing = true; scrubTo(e); });
-histEl.addEventListener('pointermove', e => {
-  if (!scrubbing) { if (e.pointerType === 'mouse') histHover(e); return; }
-  const n = performance.now(); if (n - lastScrub > 70) { lastScrub = n; scrubTo(e); }
+const timeline = mountTimeline({
+  canvas:document.getElementById('hist'), tip:document.getElementById('tip'),
+  binH, binB, bin5, binNight, metricAt,
+  snapshot:()=>({T0,T1,simT,live,edge:isToday()?liveEdge():T1,binMax,downBars,dpr:DPR,style:SD()}),
+  onScrub(t) {
+    if (isToday() && t >= liveEdge()-60) { if (!live) setLive(true); }
+    else { if (live) { live=false; syncUi(); } seek(t); nav?.notifyTimeChange(); }
+  },
 });
-histEl.addEventListener('pointerleave', histLeave);
+function drawHist() { timeline.draw(); }
 // ← →：前后跳 10 分钟（按住 Shift 跳 1 小时）；在此刻按 ← 就从 10 分钟前开始回放，跳过“现在”就接回实时
 addEventListener('keydown', e => { if (e.target.closest?.('dialog')) return;
   if ((e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select')) return;
@@ -1525,8 +1456,6 @@ addEventListener('keydown', e => { if (e.target.closest?.('dialog')) return;
   else { if (live) { live = false; syncUi(); } seek(t); if (!playing) setPlaying(true); nav?.notifyTimeChange(); }
   drawHist();
 });
-histEl.addEventListener('pointerup', e => { if (scrubbing) { scrubbing = false; scrubTo(e); } });
-histEl.addEventListener('pointercancel', () => { scrubbing = false; });
 
 // ───────────────────────── 文字层 ─────────────────────────
 const clockEl = document.getElementById('clock'), tallyEl = document.getElementById('tally'), legendEl = document.getElementById('legend');
@@ -2509,6 +2438,7 @@ function frame(now) {
   if (introT0 == null) { introT0 = now; framed = true; document.getElementById('boot')?.remove(); }
   const started = clockNow - introT0 > introMs * 0.55;
   if (started) advance(dt);
+  timeline.tick(dt,simT);
   directorTick();
   camera(dt);
   const zoomed = cam.zoom > 1.25 || !!pick;
@@ -2851,7 +2781,10 @@ window.__globe = {
 // 保持首屏只加载地球。分析层使用已有采集快照，只有磁盘页按需读取多天指标。
 {
   const launch = document.getElementById('inspect-launch');
-  launch.querySelector('kbd').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
+  mountDock(launch, [
+    {id:'flow', label:'访问', icon:dockIcons.visits},
+    {id:'health', label:'主机', icon:dockIcons.hosts},
+  ], {key:'view', search:{view:'find'}});
   let inspector, opening = false;
   const access = terraContext();
   async function open(view) {

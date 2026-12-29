@@ -1,6 +1,7 @@
 // 单一原生对话框，按需加载。访问分析以打开时的播放头为界，主机使用独立快照。
 import { dayStart, dayKey, addDays } from './feed.js';
 import { PLACE } from './sites.js';
+import { fitHourNumbers } from './traffic-plot.js';
 import { activityAt, dailyRows, dailyCsv, recentIncidents } from './activity.js';
 import { healthSummary, serviceGraph, diskOutlook } from './host-model.js';
 import { esc, moment, healthView, graphHeader, graphView, diskView, flowView, reportView, incidentsView } from './inspector-views.js';
@@ -42,6 +43,9 @@ export function createInspector(ctx, hooks) {
   const body = get('.ix-body'), tabs = get('.ix-tabs'), stamp = get('.ix-stamp');
   const scroll = get('.ix-scroll'), note = get('.ix-note');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  // 逆序收起文字 120ms，随后暗幕淡出 135ms。与 inspector-motion.css 同步。
+  const exitMs = 255;
+  let exitTimer, returnTimer, tabFade;
   const privacy = get('[data-action="privacy"]');
   let mode, active, generation=0, lastFocus, resume;
   let summary, daily, faults, days, span, source, graph, sample, selected, filter, query, forecast, loading, health;
@@ -56,19 +60,36 @@ export function createInspector(ctx, hooks) {
     active = false; cancelRead();
     modal.classList.add('leaving');
     const finish = () => {
+      if (!then && !motion.matches) {
+        root.classList.add('ix-return');
+        returnTimer=setTimeout(()=>root.classList.remove('ix-return'),160);
+      }
       modal.close();
       root.classList.remove('inspecting');
-      modal.classList.remove('leaving');
+      modal.classList.remove('leaving','ix-switched');
+      fitHourNumbers(null);
       body.replaceChildren(); tabs.replaceChildren(); stamp.textContent='';
+      mode=null;
       source=sample=summary=daily=faults=days=graph=forecast=health=null;
       resume?.(); resume=null;
       lastFocus?.focus({preventScroll:true});
       if (then) then();
     };
-    if (motion.matches) finish(); else setTimeout(finish,225);
+    if (motion.matches) finish(); else exitTimer=setTimeout(finish,exitMs);
   }
   function open(key) {
-    if (ctx.locked || modal.open) return;
+    if (ctx.locked) return;
+    if (modal.open) {
+      // 退出途中用快捷键重开，沿用原焦点和回放暂停状态，作废上次关闭回调。
+      if (active) return;
+      clearTimeout(exitTimer);
+      modal.classList.remove('leaving');
+      active=true;
+      show(key);
+      return;
+    }
+    clearTimeout(returnTimer);
+    root.classList.remove('ix-return');
     active=true;
     lastFocus = document.activeElement;
     resume = hooks.pauseReplay();
@@ -115,6 +136,12 @@ export function createInspector(ctx, hooks) {
     if (key==='settings') return close(hooks.settings);
     if (key!=='find' && !pages[key]) return;
     cancelRead(); note.textContent='';
+    tabFade?.cancel();
+    if (mode && mode!==key && !motion.matches) {
+      modal.classList.add('ix-switched');
+      tabFade=body.animate([{opacity:0},{opacity:1}],{duration:140,easing:'ease-out'});
+    }
+    if (mode==='flow') fitHourNumbers(null);
     switchGroup(key); mode=key; modal.dataset.page=key;
     const group=pages[key]?.group;
     for (const b of nav.querySelectorAll('button')) {
@@ -137,6 +164,18 @@ export function createInspector(ctx, hooks) {
       drawForecast();
     } else if (key==='flow') {
       body.innerHTML=flowView(summary);
+      fitHourNumbers(body);
+      const bars=get('.ix-bars'), info=get('.ix-hour-info');
+      const update=btn=>{
+        info.firstElementChild.hidden=!!btn;
+        info.lastElementChild.hidden=!btn;
+        info.lastElementChild.textContent=btn?.getAttribute('aria-label') || '';
+      };
+      const detail=e=>update(e.target.closest('button:not(.future)'));
+      bars.addEventListener('focusin',detail);
+      bars.addEventListener('focusout',()=>update(null));
+      bars.addEventListener('pointerover',detail);
+      bars.addEventListener('pointerleave',()=>update(bars.querySelector(':focus-visible')));
     } else if (key==='period') {
       daily=dailyRows(days,summary,span);
       body.innerHTML=reportView(daily);
@@ -209,6 +248,7 @@ export function createInspector(ctx, hooks) {
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   modal.addEventListener('input',e=>{
+    if (!active) return;
     if (mode==='find') showResults(e.target.value);
     if (mode==='graph') { query=e.target.value; selected=null; paintGraph(); }
   });
@@ -269,8 +309,13 @@ export function createInspector(ctx, hooks) {
   });
   modal.addEventListener('cancel',e=>{ e.preventDefault(); close(); });
   modal.addEventListener('keydown',e=>{
-    if (e.isComposing || !active) return;
-    if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k') { e.preventDefault(); show('find'); return; }
+    if (e.isComposing) return;
+    if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k') {
+      e.preventDefault();
+      if (active) show('find'); else open('find');
+      return;
+    }
+    if (!active) return;
     if (mode==='find') {
       const options=[get('input'),...modal.querySelectorAll('.ix-results button')];
       const i=options.indexOf(e.target);

@@ -1,0 +1,43 @@
+/* 数字与柱体共用零线。碰撞检测按实际字体宽度进行，隐藏的数值仍可在读数中查看。 */
+.hour-numbers {
+  position: absolute; inset: 0; pointer-events: none; user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.hour-numbers .hour-value {
+  position: absolute; transform: translateX(-50%); visibility: hidden;
+  font: 400 11.5px/1.25 var(--mono); color: var(--ink);
+  margin-bottom: 5px; letter-spacing: 0; white-space: nowrap;
+}
+.hour-numbers :is(.zero,.partial) { color: var(--dim); }
+.hour-numbers .high { color: var(--warm); font-weight: 600; }
+@media (max-width: 760px) {
+  .hour-numbers .hour-value { font-size: 11px; }
+}
+
+/* 播放针只移动位置，保持条形和告警带的原始几何。 */
+.tl .time-cursor {
+  position:absolute; left:-.75px; top:1px; bottom:16px; width:1.5px;
+  background:currentColor; pointer-events:none;
+}
+.tl .time-cursor::before {
+  content:""; position:absolute; width:5px; height:5px; border-radius:50%;
+  top:-2px; left:50%; transform:translateX(-50%); background:currentColor;
+}
+.tl .tip {
+  position:absolute; bottom:calc(100% + 8px); z-index:2; pointer-events:none;
+  width:max-content; max-width:calc(100vw - 20px); padding:7px 11px;
+  display:grid; gap:2px; font-size:11px; line-height:1.5; color:var(--dim);
+  font-variant-numeric:tabular-nums; background:var(--ui-surface);
+  border-top:1px solid var(--warm); opacity:0; transition:opacity .14s;
+}
+.tl .tip.on { opacity:1; }
+.tl .tip b,.tl .tip strong { font:500 12px var(--mono); color:var(--ink); }
+.tl .tip strong { color:var(--warm); }
+.tl .tip small { font-size:11px; }
+.tl .tip em { font-style:normal; color:var(--bad); }
+@media (prefers-reduced-motion:reduce) { .tl .tip { transition:none; } }
+
+/* 读数靠近画面中部时，让地球下方的字幕暂时让位。 */
+@media (min-width:761px) {
+  body.tl-reading-center .cap.on { visibility:hidden; }
+}

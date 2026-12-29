@@ -33,7 +33,14 @@ WEB_ASSET_WHITELIST: tuple[str, ...] = (
     "host-model.js",
     "inspector.js",
     "inspector-views.js",
+    "terra-dock.css",
+    "terra-dock.js",
+    "traffic-plot.css",
+    "traffic-plot.js",
+    "timeline.js",
     "inspector.css",
+    "inspector-content.css",
+    "inspector-motion.css",
     "styles.js",
     "sky.js",
     "sites.js",
@@ -79,7 +86,7 @@ GITHUB_REPO_URL = "https://github.com/lijunyu726/terra-console"
 
 GITHUB_ICON_SVG = (
     '<svg viewBox="0 0 16 16" aria-hidden="true">'
-    '<path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59'
+    '<path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c'
     '.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94'
     '-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82'
     '.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 '
