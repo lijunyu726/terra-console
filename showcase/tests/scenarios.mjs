@@ -408,7 +408,7 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
     const today = dayKey(clock);
     const dRes = await feed.day(today);
     const mRes = await feed.metrics(today);
-    assert.ok(dRes.events.length <= 36000);
+    assert.ok(dRes.events.length <= 55000);
     assert.ok(mRes.points.length <= 2880);
     if (step % 15 === 0) {
       const ds = await feed.days();
@@ -417,26 +417,26 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
   }
   const elapsedMs = performance.now() - t0;
   const heapDeltaMB = (process.memoryUsage().heapUsed - heapBefore) / (1024 * 1024);
-  assert.ok(elapsedMs < 8000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
-  assert.ok(heapDeltaMB < 96, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
+  assert.ok(elapsedMs < 10000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
+  assert.ok(heapDeltaMB < 128, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
 });
 
-await test('8b. 实时高密度与爆发波次校验（10 秒窗口具备明显爆发簇）', async () => {
+await test('8b. 实时高能爆发波次校验（单波 24–65 条且具备高并发独立弧线）', async () => {
   const feed = createDemoFeed(() => BASE_NOW);
   const prev = addDays(dayKey(BASE_NOW), -1);
   const { events } = await feed.day(prev);
-  assert.ok(events.length >= 15000, `单日事件应达到高活跃演示密度，当前 ${events.length}`);
-  // 统计每 10 秒滑窗的最大并发数与爆发窗数量
-  let max10s = 0, burstWindows = 0;
+  assert.ok(events.length >= 25000, `单日事件应达到高能爆发演示密度，当前 ${events.length}`);
+  // 统计每 10 秒滑窗的最大并发数与高能爆发窗数量（>= 30 条）
+  let max10s = 0, majorBursts = 0;
   let left = 0;
   for (let right = 0; right < events.length; right++) {
     while (events[right].t - events[left].t > 10) left++;
     const count = right - left + 1;
     if (count > max10s) max10s = count;
-    if (count >= 15) burstWindows++;
+    if (count >= 30) majorBursts++;
   }
-  assert.ok(max10s >= 18, `10 秒窗口峰值应具备爆发感，当前 ${max10s}`);
-  assert.ok(burstWindows >= 80, `全天应包含多波持续爆发，当前 ${burstWindows}`);
+  assert.ok(max10s >= 40, `10 秒窗口峰值应具备大爆发气势，当前 ${max10s}`);
+  assert.ok(majorBursts >= 200, `全天应包含充足的高能爆发波次，当前 ${majorBursts}`);
 });
 
 await test('9. 本机回环 HTTP 接口兼容验证（仅 127.0.0.1）', async () => {

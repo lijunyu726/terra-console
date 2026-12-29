@@ -13,7 +13,7 @@ const DAY_S = 86400;
 const DEFAULT_SEED = 0x54657272; // "Terr"
 const DEFAULT_WINDOW_DAYS = 30;
 const DEFAULT_MAX_CACHED_DAYS = 4;
-const MAX_EVENTS_PER_DAY = 36000;
+const MAX_EVENTS_PER_DAY = 55000;
 const LIVE_BATCH_LIMIT = 2000;
 const METRIC_STEP_S = 30;
 const BARE = 'bare';
@@ -302,7 +302,7 @@ function dayPlan(k, seed, emptyDays) {
       site: dn % 20 === 6 ? 'media' : 'api',
       from: T0 + 19 * 3600 + 10 * 60,
       to: T0 + 20 * 3600 + 30 * 60,
-      count: 190 + (hashSeed(seed, 's5:' + k) % 70),
+      count: 320 + (hashSeed(seed, 's5:' + k) % 120),
     }
     : null;
 
@@ -380,12 +380,20 @@ function generateDayEvents(k, seed, emptyDays) {
     return false;
   };
 
+  // 远端城市池（排除上海本地，用于爆发波次画出真正跨城飞向上海的并发弧线）
+  const remoteHumanPools = humanPools.filter(p => p.geo.city !== 'Shanghai');
+
   // 辅助函数：构造单条真人或自动化请求事件
-  const emitHuman = (t, h, siteOverride = null, poolOverride = null) => {
-    const pool = poolOverride || pickWeighted(rng, humanPools, p => p.geo.w * zoneHourMultiplier(p.geo.zone, h));
+  const emitHuman = (t, h, siteOverride = null, poolOverride = null, freshVisitor = false) => {
+    const pool = poolOverride || pickWeighted(
+      rng,
+      freshVisitor ? remoteHumanPools : humanPools,
+      p => p.geo.w * zoneHourMultiplier(p.geo.zone, h),
+    );
     const siteSpec = siteOverride || pickWeighted(rng, SITE_SPECS, s => s.weight * (s.name === 'docs' && h >= 9 && h <= 18 ? 1.25 : 1));
-    const v = rng() < 0.72 ? pool.ids[Math.floor(rng() * pool.ids.length)] : nextVisitorId++;
-    const kind = siteSpec.name === 'api' ? 'api' : (rng() < 0.34 ? 'asset' : 'page');
+    // 爆发波次强制分配独立访客 ID，避免被 globe.js 按 v 合并成同一条弧线
+    const v = (freshVisitor || rng() >= 0.72) ? nextVisitorId++ : pool.ids[Math.floor(rng() * pool.ids.length)];
+    const kind = siteSpec.name === 'api' ? 'api' : (rng() < (freshVisitor ? 0.16 : 0.34) ? 'asset' : 'page');
     let st = 200;
     if (isDownAt(siteSpec.name, t)) {
       st = rng() < 0.78 ? 503 : 502;
@@ -408,7 +416,7 @@ function generateDayEvents(k, seed, emptyDays) {
     });
   };
 
-  const emitAuto = (t, modeOverride = null) => {
+  const emitAuto = (t, modeOverride = null, poolOverride = null) => {
     let mode = modeOverride;
     if (!mode) {
       const roll = rng();
@@ -416,7 +424,7 @@ function generateDayEvents(k, seed, emptyDays) {
       if (roll < 0.38) mode = 'scan';
       else if (roll < 0.62) mode = 'disguise';
     }
-    const pool = pickWeighted(rng, dcPools, p => p.geo.w * (p.geo.role === mode ? 2.4 : 0.45));
+    const pool = poolOverride || pickWeighted(rng, dcPools, p => p.geo.w * (p.geo.role === mode ? 2.4 : 0.45));
     const v = pool.ids[Math.floor(rng() * pool.ids.length)];
 
     let site, kind, ua, st, b;
@@ -457,47 +465,68 @@ function generateDayEvents(k, seed, emptyDays) {
     const hf = HUMAN_HOUR_FACTOR[h];
     const af = AUTO_HOUR_FACTOR[h];
 
-    // 1. 持续基线流量：确保实时模式每秒不冷场，同时保持上海白天真人显著高于凌晨
-    const humanTarget = Math.max(18, Math.round((310 * hf * dayScale) + rng() * 24));
-    const autoTarget = Math.max(120, Math.round((210 * af * (0.9 + rng() * 0.2)) + rng() * 20));
+    // 1. 低噪呼吸基线：平时仅零星流动，留出与爆发潮之间的节奏反差
+    const humanBase = Math.max(8, Math.round((85 * hf * dayScale) + rng() * 12));
+    const autoBase = Math.max(24, Math.round((48 * af * (0.9 + rng() * 0.2)) + rng() * 8));
 
-    for (let i = 0; i < humanTarget; i++) {
+    for (let i = 0; i < humanBase; i++) {
       const t = hStart + minSec + Math.floor(rng() * (3600 - minSec));
       emitHuman(t, h);
     }
 
-    for (let i = 0; i < autoTarget; i++) {
+    for (let i = 0; i < autoBase; i++) {
       const autoMin = (h === 0) ? 8 : 0;
       const t = hStart + autoMin + Math.floor(rng() * (3600 - autoMin));
       emitAuto(t);
     }
 
-    // 2. 高频小爆发簇（每小时 36–54 波，约每分钟 1 波，2–5 秒内连发 5–10 条）
-    const miniWaves = Math.round((34 + hf * 18) * (0.9 + rng() * 0.2));
-    const humanShare = hf / (hf + af * 0.85);
-    for (let w = 0; w < miniWaves; w++) {
-      const waveStart = hStart + minSec + Math.floor(rng() * Math.max(1, 3590 - minSec));
-      const waveDur = 2 + Math.floor(rng() * 4); // 2..5 秒
-      const waveSize = 5 + Math.floor(rng() * 6); // 5..10 条
-      for (let j = 0; j < waveSize; j++) {
-        const t = Math.min(hStart + 3599, waveStart + Math.floor(rng() * waveDur));
-        if (rng() < humanShare) emitHuman(t, h);
-        else emitAuto(t);
-      }
-    }
+    // 2. 节奏化高能爆发潮：每隔约 30–55 秒（白天更密、深夜稍疏）来一波真正的大爆发
+    //    每波持续 2–5 秒，瞬间集中倾泻 24–64 条独立弧线，轮换全球真人潮 / 机房脉冲潮 / 混合潮
+    const humanShare = hf / (hf + af * 0.45);
+    let cursorSec = minSec + 8 + Math.floor(rng() * 16);
+    while (cursorSec < 3580) {
+      const isMajor = rng() < (0.35 + hf * 0.12);
+      const waveDur = isMajor ? (3 + Math.floor(rng() * 3)) : (2 + Math.floor(rng() * 3)); // 2..5 秒集中爆发
+      const waveSize = isMajor
+        ? (42 + Math.floor(rng() * 24))  // 大爆发：42..65 条
+        : (24 + Math.floor(rng() * 16)); // 中爆发：24..39 条
 
-    // 3. 周期性大爆发潮（每小时 7–13 波，约每 5–8 分钟 1 波，4–9 秒内爆发 16–30 条并发弧线）
-    const surgeWaves = Math.max(6, Math.round((6 + hf * 6) * (0.9 + rng() * 0.2)));
-    for (let w = 0; w < surgeWaves; w++) {
-      const waveStart = hStart + minSec + Math.floor(rng() * Math.max(1, 3585 - minSec));
-      const waveDur = 4 + Math.floor(rng() * 6); // 4..9 秒
-      const waveSize = 16 + Math.floor(rng() * 15); // 16..30 条
-      const burstSite = rng() < 0.65 ? pickWeighted(rng, SITE_SPECS, s => s.weight) : null;
-      for (let j = 0; j < waveSize; j++) {
-        const t = Math.min(hStart + 3599, waveStart + Math.floor(rng() * waveDur));
-        if (rng() < humanShare) emitHuman(t, h, burstSite);
-        else emitAuto(t);
+      const burstSite = rng() < 0.6 ? pickWeighted(rng, SITE_SPECS, s => s.weight) : null;
+      const waveTypeRoll = rng();
+
+      if (waveTypeRoll < humanShare * 0.72) {
+        // 全球真人并发潮：覆盖多个非上海城市 + 全新独立访客，地球瞬间亮起数十条金暖色飞线
+        for (let j = 0; j < waveSize; j++) {
+          const t = Math.min(hStart + 3599, hStart + cursorSec + Math.floor(rng() * waveDur));
+          emitHuman(t, h, burstSite, null, true);
+        }
+      } else if (waveTypeRoll < humanShare + 0.15) {
+        // 混合并发潮：真人多城飞线 + 多机房并发交织
+        const hRatio = Math.max(0.2, Math.min(0.85, humanShare));
+        for (let j = 0; j < waveSize; j++) {
+          const t = Math.min(hStart + 3599, hStart + cursorSec + Math.floor(rng() * waveDur));
+          if (rng() < hRatio) emitHuman(t, h, burstSite, null, true);
+          else emitAuto(t);
+        }
+      } else {
+        // 多机房爬虫/扫描脉冲潮：精选 3–5 个机房源集中突刺，触发粗弧与源头脉冲扩散
+        const hotCount = 3 + Math.floor(rng() * 3);
+        const hotPools = [];
+        for (let p = 0; p < hotCount; p++) {
+          hotPools.push(dcPools[Math.floor(rng() * dcPools.length)]);
+        }
+        const waveMode = rng() < 0.45 ? 'scan' : (rng() < 0.75 ? 'crawl' : 'disguise');
+        for (let j = 0; j < waveSize; j++) {
+          const t = Math.min(hStart + 3599, hStart + cursorSec + Math.floor(rng() * waveDur));
+          const pool = hotPools[j % hotPools.length];
+          emitAuto(t, waveMode, pool);
+        }
       }
+
+      // 波次间隔：白天约 28–56 秒，深夜约 50–95 秒，有张有弛
+      const baseGap = 28 + Math.round((1.3 - Math.min(1.3, hf)) * 34);
+      const jitterGap = Math.floor(rng() * (24 + Math.round((1.3 - Math.min(1.3, hf)) * 20)));
+      cursorSec += waveDur + baseGap + jitterGap;
     }
   }
 
