@@ -408,7 +408,7 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
     const today = dayKey(clock);
     const dRes = await feed.day(today);
     const mRes = await feed.metrics(today);
-    assert.ok(dRes.events.length <= 55000);
+    assert.ok(dRes.events.length <= 90000);
     assert.ok(mRes.points.length <= 2880);
     if (step % 15 === 0) {
       const ds = await feed.days();
@@ -417,16 +417,23 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
   }
   const elapsedMs = performance.now() - t0;
   const heapDeltaMB = (process.memoryUsage().heapUsed - heapBefore) / (1024 * 1024);
-  assert.ok(elapsedMs < 10000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
-  assert.ok(heapDeltaMB < 128, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
+  assert.ok(elapsedMs < 12000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
+  assert.ok(heapDeltaMB < 160, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
 });
 
-await test('8b. 实时高能爆发波次校验（单波 24–65 条且具备高并发独立弧线）', async () => {
+await test('8b. 实时高能爆发波次与全天 24 小时无截断校验', async () => {
   const feed = createDemoFeed(() => BASE_NOW);
   const prev = addDays(dayKey(BASE_NOW), -1);
   const { events } = await feed.day(prev);
-  assert.ok(events.length >= 25000, `单日事件应达到高能爆发演示密度，当前 ${events.length}`);
-  // 统计每 10 秒滑窗的最大并发数与高能爆发窗数量（>= 30 条）
+  assert.ok(events.length >= 25000 && events.length <= 90000, `单日事件数异常，当前 ${events.length}`);
+  // 防止单日上限截断晚间尾部：全天 24 个小时（含 23:00–23:59）均必须有事件
+  const t0 = dayStart(prev);
+  const byHour = new Array(24).fill(0);
+  for (const e of events) byHour[Math.floor((e.t - t0) / 3600)]++;
+  for (let h = 0; h < 24; h++) {
+    assert.ok(byHour[h] > 0, `第 ${h} 小时为空，疑似发生尾部截断`);
+  }
+  // 统计每 10 秒滑窗的最大并发数与偶发大爆发窗数量（>= 30 条）
   let max10s = 0, majorBursts = 0;
   let left = 0;
   for (let right = 0; right < events.length; right++) {
@@ -435,8 +442,8 @@ await test('8b. 实时高能爆发波次校验（单波 24–65 条且具备高�
     if (count > max10s) max10s = count;
     if (count >= 30) majorBursts++;
   }
-  assert.ok(max10s >= 40, `10 秒窗口峰值应具备大爆发气势，当前 ${max10s}`);
-  assert.ok(majorBursts >= 200, `全天应包含充足的高能爆发波次，当前 ${majorBursts}`);
+  assert.ok(max10s >= 35, `10 秒窗口峰值应包含偶发大爆发，当前 ${max10s}`);
+  assert.ok(majorBursts >= 40, `全天应包含多波随机大小起伏中的大爆发，当前 ${majorBursts}`);
 });
 
 await test('9. 本机回环 HTTP 接口兼容验证（仅 127.0.0.1）', async () => {

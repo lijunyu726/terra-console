@@ -13,7 +13,7 @@ const DAY_S = 86400;
 const DEFAULT_SEED = 0x54657272; // "Terr"
 const DEFAULT_WINDOW_DAYS = 30;
 const DEFAULT_MAX_CACHED_DAYS = 4;
-const MAX_EVENTS_PER_DAY = 55000;
+const MAX_EVENTS_PER_DAY = 90000;
 const LIVE_BATCH_LIMIT = 2000;
 const METRIC_STEP_S = 30;
 const BARE = 'bare';
@@ -465,9 +465,9 @@ function generateDayEvents(k, seed, emptyDays) {
     const hf = HUMAN_HOUR_FACTOR[h];
     const af = AUTO_HOUR_FACTOR[h];
 
-    // 1. 低噪呼吸基线：平时仅零星流动，留出与爆发潮之间的节奏反差
-    const humanBase = Math.max(8, Math.round((85 * hf * dayScale) + rng() * 12));
-    const autoBase = Math.max(24, Math.round((48 * af * (0.9 + rng() * 0.2)) + rng() * 8));
+    // 1. 日常自然散点流量：随机分布的持续细流，保证随时有自然流动感
+    const humanBase = Math.max(16, Math.round((210 * hf * dayScale) + rng() * 35));
+    const autoBase = Math.max(65, Math.round((105 * af * (0.85 + rng() * 0.3)) + rng() * 20));
 
     for (let i = 0; i < humanBase; i++) {
       const t = hStart + minSec + Math.floor(rng() * (3600 - minSec));
@@ -480,37 +480,48 @@ function generateDayEvents(k, seed, emptyDays) {
       emitAuto(t);
     }
 
-    // 2. 节奏化高能爆发潮：每隔约 30–55 秒（白天更密、深夜稍疏）来一波真正的大爆发
-    //    每波持续 2–5 秒，瞬间集中倾泻 24–64 条独立弧线，轮换全球真人潮 / 机房脉冲潮 / 混合潮
+    // 2. 自然随机波动簇（指数随机间隔 + 大小随机重尾分布）：
+    //    有时连着来、有时静一会；大部分是小中波动，偶尔出现一波猛烈大爆发
     const humanShare = hf / (hf + af * 0.45);
-    let cursorSec = minSec + 8 + Math.floor(rng() * 16);
+    const meanGap = 32 + Math.round((1.3 - Math.min(1.3, hf)) * 42); // 白天均值 ~35s，深夜 ~75s
+    let cursorSec = minSec + Math.floor(-Math.log(Math.max(0.05, rng())) * (meanGap * 0.6));
     while (cursorSec < 3580) {
-      const isMajor = rng() < (0.35 + hf * 0.12);
-      const waveDur = isMajor ? (3 + Math.floor(rng() * 3)) : (2 + Math.floor(rng() * 3)); // 2..5 秒集中爆发
-      const waveSize = isMajor
-        ? (42 + Math.floor(rng() * 24))  // 大爆发：42..65 条
-        : (24 + Math.floor(rng() * 16)); // 中爆发：24..39 条
+      const tierRoll = rng();
+      let waveDur, waveSize;
+      if (tierRoll < 0.50) {
+        // 小起伏：6..15 条，散在 2..6 秒
+        waveDur = 2 + Math.floor(rng() * 5);
+        waveSize = 6 + Math.floor(rng() * 10);
+      } else if (tierRoll < 0.85) {
+        // 中等热闹：16..32 条，散在 3..8 秒
+        waveDur = 3 + Math.floor(rng() * 6);
+        waveSize = 16 + Math.floor(rng() * 17);
+      } else {
+        // 偶发大爆发：38..68 条，集中在 3..7 秒
+        waveDur = 3 + Math.floor(rng() * 5);
+        waveSize = 38 + Math.floor(rng() * 31);
+      }
 
-      const burstSite = rng() < 0.6 ? pickWeighted(rng, SITE_SPECS, s => s.weight) : null;
+      const burstSite = rng() < 0.55 ? pickWeighted(rng, SITE_SPECS, s => s.weight) : null;
       const waveTypeRoll = rng();
 
-      if (waveTypeRoll < humanShare * 0.72) {
-        // 全球真人并发潮：覆盖多个非上海城市 + 全新独立访客，地球瞬间亮起数十条金暖色飞线
+      if (waveTypeRoll < humanShare * 0.70) {
+        // 真人多城并发（排除上海本地 + 独立访客，真实画出多城弧线）
         for (let j = 0; j < waveSize; j++) {
           const t = Math.min(hStart + 3599, hStart + cursorSec + Math.floor(rng() * waveDur));
           emitHuman(t, h, burstSite, null, true);
         }
-      } else if (waveTypeRoll < humanShare + 0.15) {
-        // 混合并发潮：真人多城飞线 + 多机房并发交织
-        const hRatio = Math.max(0.2, Math.min(0.85, humanShare));
+      } else if (waveTypeRoll < humanShare + 0.18) {
+        // 混合流量：真人与机房自然交织
+        const hRatio = Math.max(0.18, Math.min(0.85, humanShare));
         for (let j = 0; j < waveSize; j++) {
           const t = Math.min(hStart + 3599, hStart + cursorSec + Math.floor(rng() * waveDur));
           if (rng() < hRatio) emitHuman(t, h, burstSite, null, true);
           else emitAuto(t);
         }
       } else {
-        // 多机房爬虫/扫描脉冲潮：精选 3–5 个机房源集中突刺，触发粗弧与源头脉冲扩散
-        const hotCount = 3 + Math.floor(rng() * 3);
+        // 机房爬虫/扫描波动：精选 2–5 个机房源随机突刺
+        const hotCount = 2 + Math.floor(rng() * 4);
         const hotPools = [];
         for (let p = 0; p < hotCount; p++) {
           hotPools.push(dcPools[Math.floor(rng() * dcPools.length)]);
@@ -523,10 +534,9 @@ function generateDayEvents(k, seed, emptyDays) {
         }
       }
 
-      // 波次间隔：白天约 28–56 秒，深夜约 50–95 秒，有张有弛
-      const baseGap = 28 + Math.round((1.3 - Math.min(1.3, hf)) * 34);
-      const jitterGap = Math.floor(rng() * (24 + Math.round((1.3 - Math.min(1.3, hf)) * 20)));
-      cursorSec += waveDur + baseGap + jitterGap;
+      // 指数分布随机间隔：范围约 5 秒到 180 秒，避免固定节拍感
+      const expGap = Math.max(5, Math.min(180, Math.round(-Math.log(Math.max(0.02, rng())) * meanGap)));
+      cursorSec += waveDur + expGap;
     }
   }
 
@@ -572,10 +582,15 @@ function generateDayEvents(k, seed, emptyDays) {
     }
   }
 
-  // 稳定排序并施加单日事件上限，保护内存
+  // 稳定排序并施加单日事件上限（超限时全天均匀抽稀，绝不截断晚间尾部）
   events.sort((a, b) => a.t - b.t || a.v - b.v);
   if (events.length > MAX_EVENTS_PER_DAY) {
-    events.length = MAX_EVENTS_PER_DAY;
+    const sampled = new Array(MAX_EVENTS_PER_DAY);
+    const step = events.length / MAX_EVENTS_PER_DAY;
+    for (let i = 0; i < MAX_EVENTS_PER_DAY; i++) {
+      sampled[i] = events[Math.floor(i * step)];
+    }
+    return sampled;
   }
   return events;
 }
