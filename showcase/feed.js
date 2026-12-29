@@ -204,7 +204,7 @@ export function startLive(feed, cursor, h) {
     cur = r.cursor || cur;
     h.onLive(r.events, +r.now || 0);
     return r.events.length > 2000;
-  }, 2000, h.onStatus, 15000);
+  }, 1000, h.onStatus, 15000);
   p.start();
   return p;
 }

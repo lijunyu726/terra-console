@@ -13,8 +13,8 @@ const DAY_S = 86400;
 const DEFAULT_SEED = 0x54657272; // "Terr"
 const DEFAULT_WINDOW_DAYS = 30;
 const DEFAULT_MAX_CACHED_DAYS = 4;
-const MAX_EVENTS_PER_DAY = 2500;
-const LIVE_BATCH_LIMIT = 1500;
+const MAX_EVENTS_PER_DAY = 36000;
+const LIVE_BATCH_LIMIT = 2000;
 const METRIC_STEP_S = 30;
 const BARE = 'bare';
 
@@ -302,7 +302,7 @@ function dayPlan(k, seed, emptyDays) {
       site: dn % 20 === 6 ? 'media' : 'api',
       from: T0 + 19 * 3600 + 10 * 60,
       to: T0 + 20 * 3600 + 30 * 60,
-      count: 34 + (hashSeed(seed, 's5:' + k) % 18),
+      count: 190 + (hashSeed(seed, 's5:' + k) % 70),
     }
     : null;
 
@@ -380,83 +380,124 @@ function generateDayEvents(k, seed, emptyDays) {
     return false;
   };
 
-  for (let h = 0; h < 24; h++) {
-    const hStart = T0 + h * 3600;
-    const humanTarget = Math.max(1, Math.round((15 * HUMAN_HOUR_FACTOR[h] * dayScale) + rng() * 3));
-    const autoTarget = Math.max(2, Math.round((8 * AUTO_HOUR_FACTOR[h] * (0.9 + rng() * 0.2)) + rng() * 2));
-
-    // 真人请求
-    for (let i = 0; i < humanTarget; i++) {
-      const minSec = (h === 0) ? 5 : 0; // 上海零点 00:00:00 保留短空窗，便于零点边界检验
-      const t = hStart + minSec + Math.floor(rng() * (3600 - minSec));
-      const pool = pickWeighted(rng, humanPools, p => p.geo.w * zoneHourMultiplier(p.geo.zone, h));
-      const siteSpec = pickWeighted(rng, SITE_SPECS, s => s.weight * (s.name === 'docs' && h >= 9 && h <= 18 ? 1.25 : 1));
-      const v = rng() < 0.72 ? pool.ids[Math.floor(rng() * pool.ids.length)] : nextVisitorId++;
-      const kind = siteSpec.name === 'api' ? 'api' : (rng() < 0.34 ? 'asset' : 'page');
-      let st = 200;
-      if (isDownAt(siteSpec.name, t)) {
-        st = rng() < 0.78 ? 503 : 502;
-      } else {
-        const r = rng();
-        if (r < 0.008) st = 404;
-        else if (r < 0.012) st = 304;
-        else if (r < 0.015) st = 301;
-        else if (r < 0.017) st = 502;
-      }
-      const b = st >= 400 ? (220 + Math.floor(rng() * 480))
-        : kind === 'asset' ? (siteSpec.name === 'media' ? 42000 + Math.floor(rng() * 260000) : 4800 + Math.floor(rng() * 48000))
-        : kind === 'api' ? (420 + Math.floor(rng() * 4200))
-        : (2400 + Math.floor(rng() * 26000));
-
-      events.push({
-        t, v, site: siteSpec.name, kind, st, b, ua: 'human',
-        lat: pool.geo.lat, lon: pool.geo.lon, city: pool.geo.city,
-        cc: pool.geo.cc, country: pool.geo.country, org: pool.geo.org, dc: false,
-      });
+  // 辅助函数：构造单条真人或自动化请求事件
+  const emitHuman = (t, h, siteOverride = null, poolOverride = null) => {
+    const pool = poolOverride || pickWeighted(rng, humanPools, p => p.geo.w * zoneHourMultiplier(p.geo.zone, h));
+    const siteSpec = siteOverride || pickWeighted(rng, SITE_SPECS, s => s.weight * (s.name === 'docs' && h >= 9 && h <= 18 ? 1.25 : 1));
+    const v = rng() < 0.72 ? pool.ids[Math.floor(rng() * pool.ids.length)] : nextVisitorId++;
+    const kind = siteSpec.name === 'api' ? 'api' : (rng() < 0.34 ? 'asset' : 'page');
+    let st = 200;
+    if (isDownAt(siteSpec.name, t)) {
+      st = rng() < 0.78 ? 503 : 502;
+    } else {
+      const r = rng();
+      if (r < 0.008) st = 404;
+      else if (r < 0.012) st = 304;
+      else if (r < 0.015) st = 301;
+      else if (r < 0.017) st = 502;
     }
+    const b = st >= 400 ? (220 + Math.floor(rng() * 480))
+      : kind === 'asset' ? (siteSpec.name === 'media' ? 42000 + Math.floor(rng() * 260000) : 4800 + Math.floor(rng() * 48000))
+      : kind === 'api' ? (420 + Math.floor(rng() * 4200))
+      : (2400 + Math.floor(rng() * 26000));
 
-    // 自动化请求：爬虫 / 扫描（含直连 IP bare） / 机房伪装
-    for (let i = 0; i < autoTarget; i++) {
-      const minSec = (h === 0) ? 8 : 0;
-      const t = hStart + minSec + Math.floor(rng() * (3600 - minSec));
+    events.push({
+      t, v, site: siteSpec.name, kind, st, b, ua: 'human',
+      lat: pool.geo.lat, lon: pool.geo.lon, city: pool.geo.city,
+      cc: pool.geo.cc, country: pool.geo.country, org: pool.geo.org, dc: false,
+    });
+  };
+
+  const emitAuto = (t, modeOverride = null) => {
+    let mode = modeOverride;
+    if (!mode) {
       const roll = rng();
-      let mode = 'crawl';
+      mode = 'crawl';
       if (roll < 0.38) mode = 'scan';
       else if (roll < 0.62) mode = 'disguise';
+    }
+    const pool = pickWeighted(rng, dcPools, p => p.geo.w * (p.geo.role === mode ? 2.4 : 0.45));
+    const v = pool.ids[Math.floor(rng() * pool.ids.length)];
 
-      const pool = pickWeighted(rng, dcPools, p => p.geo.w * (p.geo.role === mode ? 2.4 : 0.45));
-      const v = pool.ids[Math.floor(rng() * pool.ids.length)];
+    let site, kind, ua, st, b;
+    if (mode === 'scan') {
+      const directIp = rng() < 0.46;
+      site = directIp ? BARE : pickWeighted(rng, SITE_SPECS, s => s.weight).name;
+      kind = 'scan';
+      ua = 'bot';
+      st = rng() < 0.72 ? 404 : (rng() < 0.7 ? 403 : 400);
+      b = 180 + Math.floor(rng() * 340);
+    } else if (mode === 'crawl') {
+      const spec = pickWeighted(rng, SITE_SPECS, s => s.name === 'docs' ? s.weight * 1.6 : s.weight);
+      site = spec.name;
+      kind = spec.name === 'api' ? 'api' : 'page';
+      ua = 'bot';
+      st = isDownAt(site, t) ? 503 : (rng() < 0.04 ? 304 : (rng() < 0.02 ? 404 : 200));
+      b = st >= 400 ? 240 : (1600 + Math.floor(rng() * 14000));
+    } else {
+      // 机房伪装：UA 为 human 但来自 dc: true
+      const spec = pickWeighted(rng, SITE_SPECS, s => s.weight);
+      site = spec.name;
+      kind = spec.name === 'api' ? 'api' : 'page';
+      ua = 'human';
+      st = isDownAt(site, t) ? 503 : (rng() < 0.08 ? 429 : (rng() < 0.03 ? 403 : 200));
+      b = st >= 400 ? 310 : (1400 + Math.floor(rng() * 9800));
+    }
 
-      let site, kind, ua, st, b;
-      if (mode === 'scan') {
-        const directIp = rng() < 0.46;
-        site = directIp ? BARE : pickWeighted(rng, SITE_SPECS, s => s.weight).name;
-        kind = 'scan';
-        ua = 'bot';
-        st = rng() < 0.72 ? 404 : (rng() < 0.7 ? 403 : 400);
-        b = 180 + Math.floor(rng() * 340);
-      } else if (mode === 'crawl') {
-        const spec = pickWeighted(rng, SITE_SPECS, s => s.name === 'docs' ? s.weight * 1.6 : s.weight);
-        site = spec.name;
-        kind = spec.name === 'api' ? 'api' : 'page';
-        ua = 'bot';
-        st = isDownAt(site, t) ? 503 : (rng() < 0.04 ? 304 : (rng() < 0.02 ? 404 : 200));
-        b = st >= 400 ? 240 : (1600 + Math.floor(rng() * 14000));
-      } else {
-        // 机房伪装：UA 为 human 但来自 dc: true
-        const spec = pickWeighted(rng, SITE_SPECS, s => s.weight);
-        site = spec.name;
-        kind = spec.name === 'api' ? 'api' : 'page';
-        ua = 'human';
-        st = isDownAt(site, t) ? 503 : (rng() < 0.08 ? 429 : (rng() < 0.03 ? 403 : 200));
-        b = st >= 400 ? 310 : (1400 + Math.floor(rng() * 9800));
+    events.push({
+      t, v, site, kind, st, b, ua,
+      lat: pool.geo.lat, lon: pool.geo.lon, city: pool.geo.city,
+      cc: pool.geo.cc, country: pool.geo.country, org: pool.geo.org, dc: true,
+    });
+  };
+
+  for (let h = 0; h < 24; h++) {
+    const hStart = T0 + h * 3600;
+    const minSec = (h === 0) ? 5 : 0; // 上海零点 00:00:00 保留短空窗，便于零点边界检验
+    const hf = HUMAN_HOUR_FACTOR[h];
+    const af = AUTO_HOUR_FACTOR[h];
+
+    // 1. 持续基线流量：确保实时模式每秒不冷场，同时保持上海白天真人显著高于凌晨
+    const humanTarget = Math.max(18, Math.round((310 * hf * dayScale) + rng() * 24));
+    const autoTarget = Math.max(120, Math.round((210 * af * (0.9 + rng() * 0.2)) + rng() * 20));
+
+    for (let i = 0; i < humanTarget; i++) {
+      const t = hStart + minSec + Math.floor(rng() * (3600 - minSec));
+      emitHuman(t, h);
+    }
+
+    for (let i = 0; i < autoTarget; i++) {
+      const autoMin = (h === 0) ? 8 : 0;
+      const t = hStart + autoMin + Math.floor(rng() * (3600 - autoMin));
+      emitAuto(t);
+    }
+
+    // 2. 高频小爆发簇（每小时 36–54 波，约每分钟 1 波，2–5 秒内连发 5–10 条）
+    const miniWaves = Math.round((34 + hf * 18) * (0.9 + rng() * 0.2));
+    const humanShare = hf / (hf + af * 0.85);
+    for (let w = 0; w < miniWaves; w++) {
+      const waveStart = hStart + minSec + Math.floor(rng() * Math.max(1, 3590 - minSec));
+      const waveDur = 2 + Math.floor(rng() * 4); // 2..5 秒
+      const waveSize = 5 + Math.floor(rng() * 6); // 5..10 条
+      for (let j = 0; j < waveSize; j++) {
+        const t = Math.min(hStart + 3599, waveStart + Math.floor(rng() * waveDur));
+        if (rng() < humanShare) emitHuman(t, h);
+        else emitAuto(t);
       }
+    }
 
-      events.push({
-        t, v, site, kind, st, b, ua,
-        lat: pool.geo.lat, lon: pool.geo.lon, city: pool.geo.city,
-        cc: pool.geo.cc, country: pool.geo.country, org: pool.geo.org, dc: true,
-      });
+    // 3. 周期性大爆发潮（每小时 7–13 波，约每 5–8 分钟 1 波，4–9 秒内爆发 16–30 条并发弧线）
+    const surgeWaves = Math.max(6, Math.round((6 + hf * 6) * (0.9 + rng() * 0.2)));
+    for (let w = 0; w < surgeWaves; w++) {
+      const waveStart = hStart + minSec + Math.floor(rng() * Math.max(1, 3585 - minSec));
+      const waveDur = 4 + Math.floor(rng() * 6); // 4..9 秒
+      const waveSize = 16 + Math.floor(rng() * 15); // 16..30 条
+      const burstSite = rng() < 0.65 ? pickWeighted(rng, SITE_SPECS, s => s.weight) : null;
+      for (let j = 0; j < waveSize; j++) {
+        const t = Math.min(hStart + 3599, waveStart + Math.floor(rng() * waveDur));
+        if (rng() < humanShare) emitHuman(t, h, burstSite);
+        else emitAuto(t);
+      }
     }
   }
 

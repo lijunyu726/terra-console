@@ -408,7 +408,7 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
     const today = dayKey(clock);
     const dRes = await feed.day(today);
     const mRes = await feed.metrics(today);
-    assert.ok(dRes.events.length <= 2500);
+    assert.ok(dRes.events.length <= 36000);
     assert.ok(mRes.points.length <= 2880);
     if (step % 15 === 0) {
       const ds = await feed.days();
@@ -417,8 +417,26 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
   }
   const elapsedMs = performance.now() - t0;
   const heapDeltaMB = (process.memoryUsage().heapUsed - heapBefore) / (1024 * 1024);
-  assert.ok(elapsedMs < 5000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
-  assert.ok(heapDeltaMB < 64, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
+  assert.ok(elapsedMs < 8000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
+  assert.ok(heapDeltaMB < 96, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
+});
+
+await test('8b. 实时高密度与爆发波次校验（10 秒窗口具备明显爆发簇）', async () => {
+  const feed = createDemoFeed(() => BASE_NOW);
+  const prev = addDays(dayKey(BASE_NOW), -1);
+  const { events } = await feed.day(prev);
+  assert.ok(events.length >= 15000, `单日事件应达到高活跃演示密度，当前 ${events.length}`);
+  // 统计每 10 秒滑窗的最大并发数与爆发窗数量
+  let max10s = 0, burstWindows = 0;
+  let left = 0;
+  for (let right = 0; right < events.length; right++) {
+    while (events[right].t - events[left].t > 10) left++;
+    const count = right - left + 1;
+    if (count > max10s) max10s = count;
+    if (count >= 15) burstWindows++;
+  }
+  assert.ok(max10s >= 18, `10 秒窗口峰值应具备爆发感，当前 ${max10s}`);
+  assert.ok(burstWindows >= 80, `全天应包含多波持续爆发，当前 ${burstWindows}`);
 });
 
 await test('9. 本机回环 HTTP 接口兼容验证（仅 127.0.0.1）', async () => {
@@ -451,21 +469,29 @@ await test('9. 本机回环 HTTP 接口兼容验证（仅 127.0.0.1）', async (
       const r = await fetch(base + p);
       return { status: r.status, json: await r.json() };
     };
-    const [st, ds, dy, mt, lv, bad] = await Promise.all([
+    const [st, ds, dy, mt, bad] = await Promise.all([
       getJson('/api/state'),
       getJson('/api/traffic/days'),
       getJson(`/api/traffic/day?d=${today}`),
       getJson(`/api/metrics/day?d=${today}`),
-      getJson(`/api/traffic/live?cursor=${encodeURIComponent(`${today}:0`)}`),
       getJson('/api/traffic/day?d=bad'),
     ]);
+    // 按游标分批追平当日全部事件（兼容 LIVE_BATCH_LIMIT 分页）
+    let cur = `${today}:0`;
+    let liveTotal = 0;
+    for (let round = 0; round < 30; round++) {
+      const lv = await getJson(`/api/traffic/live?cursor=${encodeURIComponent(cur)}`);
+      assert.equal(lv.status, 200);
+      if (lv.json.events.length === 0) break;
+      liveTotal += lv.json.events.length;
+      cur = lv.json.cursor;
+    }
     assert.equal(st.status, 200);
     assert.equal(ds.status, 200);
     assert.equal(dy.status, 200);
     assert.equal(mt.status, 200);
-    assert.equal(lv.status, 200);
     assert.equal(bad.status, 400);
-    assert.equal(lv.json.events.length, dy.json.events.length);
+    assert.equal(liveTotal, dy.json.events.length);
     assert.equal(ds.json.days[today].req, dy.json.events.length);
   } finally {
     await new Promise(r => server.close(r));
