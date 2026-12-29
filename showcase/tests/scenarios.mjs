@@ -332,10 +332,16 @@ await test('6. 上海零点跨日、实时游标推进与跨午夜故障因果�
   const incAfter = daysAfter[crossDay].down.find(x => x.site === 'api');
   assert.equal(incAfter.to, midnight + 25 * 60, '恢复后旧日故障记录补齐恢复时间戳');
 
-  const step2 = await feed.live(cursor);
-  assert.ok(step2.events.length > 0);
+  const nextLiveAcc = [];
+  for (let round = 0; round < 20; round++) {
+    const step2 = await feed.live(cursor);
+    if (step2.events.length === 0) break;
+    nextLiveAcc.push(...step2.events);
+    cursor = step2.cursor;
+  }
+  assert.ok(nextLiveAcc.length > 0);
   const nextDayNow = await feed.day(nextDay);
-  assert.deepEqual(step2.events, nextDayNow.events, '新日 live 增量与 day(nextDay) 完全一致');
+  assert.deepEqual(nextLiveAcc, nextDayNow.events, '新日 live 增量与 day(nextDay) 完全一致');
 
   // UTC 00:00（上海 08:00）不得切日
   const utcMid = Date.UTC(2026, 11, 27, 0, 0, 0) / 1000;
@@ -408,7 +414,7 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
     const today = dayKey(clock);
     const dRes = await feed.day(today);
     const mRes = await feed.metrics(today);
-    assert.ok(dRes.events.length <= 90000);
+    assert.ok(dRes.events.length <= 120000);
     assert.ok(mRes.points.length <= 2880);
     if (step % 15 === 0) {
       const ds = await feed.days();
@@ -417,22 +423,30 @@ await test('8. 内存上限与长跨度遍历稳定性', async () => {
   }
   const elapsedMs = performance.now() - t0;
   const heapDeltaMB = (process.memoryUsage().heapUsed - heapBefore) / (1024 * 1024);
-  assert.ok(elapsedMs < 12000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
-  assert.ok(heapDeltaMB < 160, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
+  assert.ok(elapsedMs < 15000, `90 天遍历耗时过长: ${elapsedMs.toFixed(1)} ms`);
+  assert.ok(heapDeltaMB < 220, `内存增长超过上限: ${heapDeltaMB.toFixed(2)} MB`);
 });
 
-await test('8b. 实时高能爆发波次与全天 24 小时无截断校验', async () => {
+await test('8b. 实时无间断连续流动、多层次起伏与全天 24 小时无截断校验', async () => {
   const feed = createDemoFeed(() => BASE_NOW);
   const prev = addDays(dayKey(BASE_NOW), -1);
   const { events } = await feed.day(prev);
-  assert.ok(events.length >= 25000 && events.length <= 90000, `单日事件数异常，当前 ${events.length}`);
+  assert.ok(events.length >= 45000 && events.length <= 120000, `单日事件数异常，当前 ${events.length}`);
   // 防止单日上限截断晚间尾部：全天 24 个小时（含 23:00–23:59）均必须有事件
   const t0 = dayStart(prev);
   const byHour = new Array(24).fill(0);
-  for (const e of events) byHour[Math.floor((e.t - t0) / 3600)]++;
+  let maxGapSec = 0;
+  for (let i = 0; i < events.length; i++) {
+    byHour[Math.floor((events[i].t - t0) / 3600)]++;
+    if (i > 0) {
+      const gap = events[i].t - events[i - 1].t;
+      if (gap > maxGapSec) maxGapSec = gap;
+    }
+  }
   for (let h = 0; h < 24; h++) {
     assert.ok(byHour[h] > 0, `第 ${h} 小时为空，疑似发生尾部截断`);
   }
+  assert.ok(maxGapSec <= 8, `全天任意两次请求间隔不应出现长时间静默，当前最大空档 ${maxGapSec}s`);
   // 统计每 10 秒滑窗的最大并发数与偶发大爆发窗数量（>= 30 条）
   let max10s = 0, majorBursts = 0;
   let left = 0;
@@ -442,8 +456,8 @@ await test('8b. 实时高能爆发波次与全天 24 小时无截断校验', asy
     if (count > max10s) max10s = count;
     if (count >= 30) majorBursts++;
   }
-  assert.ok(max10s >= 35, `10 秒窗口峰值应包含偶发大爆发，当前 ${max10s}`);
-  assert.ok(majorBursts >= 40, `全天应包含多波随机大小起伏中的大爆发，当前 ${majorBursts}`);
+  assert.ok(max10s >= 40, `10 秒窗口峰值应包含偶发大爆发，当前 ${max10s}`);
+  assert.ok(majorBursts >= 50, `全天应包含多波随机大小起伏中的大爆发，当前 ${majorBursts}`);
 });
 
 await test('9. 本机回环 HTTP 接口兼容验证（仅 127.0.0.1）', async () => {
@@ -486,7 +500,7 @@ await test('9. 本机回环 HTTP 接口兼容验证（仅 127.0.0.1）', async (
     // 按游标分批追平当日全部事件（兼容 LIVE_BATCH_LIMIT 分页）
     let cur = `${today}:0`;
     let liveTotal = 0;
-    for (let round = 0; round < 30; round++) {
+    for (let round = 0; round < 80; round++) {
       const lv = await getJson(`/api/traffic/live?cursor=${encodeURIComponent(cur)}`);
       assert.equal(lv.status, 200);
       if (lv.json.events.length === 0) break;

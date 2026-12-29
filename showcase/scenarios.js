@@ -13,7 +13,7 @@ const DAY_S = 86400;
 const DEFAULT_SEED = 0x54657272; // "Terr"
 const DEFAULT_WINDOW_DAYS = 30;
 const DEFAULT_MAX_CACHED_DAYS = 4;
-const MAX_EVENTS_PER_DAY = 90000;
+const MAX_EVENTS_PER_DAY = 120000;
 const LIVE_BATCH_LIMIT = 2000;
 const METRIC_STEP_S = 30;
 const BARE = 'bare';
@@ -302,7 +302,7 @@ function dayPlan(k, seed, emptyDays) {
       site: dn % 20 === 6 ? 'media' : 'api',
       from: T0 + 19 * 3600 + 10 * 60,
       to: T0 + 20 * 3600 + 30 * 60,
-      count: 320 + (hashSeed(seed, 's5:' + k) % 120),
+      count: 540 + (hashSeed(seed, 's5:' + k) % 160),
     }
     : null;
 
@@ -465,54 +465,60 @@ function generateDayEvents(k, seed, emptyDays) {
     const hf = HUMAN_HOUR_FACTOR[h];
     const af = AUTO_HOUR_FACTOR[h];
 
-    // 1. 日常自然散点流量：随机分布的持续细流，保证随时有自然流动感
-    const humanBase = Math.max(16, Math.round((210 * hf * dayScale) + rng() * 35));
-    const autoBase = Math.max(65, Math.round((105 * af * (0.85 + rng() * 0.3)) + rng() * 20));
-
-    for (let i = 0; i < humanBase; i++) {
-      const t = hStart + minSec + Math.floor(rng() * (3600 - minSec));
-      emitHuman(t, h);
-    }
-
-    for (let i = 0; i < autoBase; i++) {
-      const autoMin = (h === 0) ? 8 : 0;
-      const t = hStart + autoMin + Math.floor(rng() * (3600 - autoMin));
-      emitAuto(t);
-    }
-
-    // 2. 自然随机波动簇（指数随机间隔 + 大小随机重尾分布）：
-    //    有时连着来、有时静一会；大部分是小中波动，偶尔出现一波猛烈大爆发
+    // 1. 几乎不停的连续自然细流：每隔 1–3 秒随机到达 1 条、几条或一小撮，
+    //    让地球无时无刻都在动，同时保持强弱自然起伏与日夜真人节律
     const humanShare = hf / (hf + af * 0.45);
-    const meanGap = 32 + Math.round((1.3 - Math.min(1.3, hf)) * 42); // 白天均值 ~35s，深夜 ~75s
-    let cursorSec = minSec + Math.floor(-Math.log(Math.max(0.05, rng())) * (meanGap * 0.6));
+    const trickleStepMax = hf >= 0.7 ? 2 : 3; // 白天 1..2 秒，深夜 1..3 秒，绝不长静默
+    let sec = minSec + 1;
+    while (sec < 3600) {
+      const r = rng();
+      let count;
+      if (r < 0.56) count = 1;                    // 单条轻柔滑过
+      else if (r < 0.88) count = 2 + Math.floor(rng() * 3); // 2..4 条
+      else count = 5 + Math.floor(rng() * 5);     // 5..9 条小热闹
+
+      for (let j = 0; j < count; j++) {
+        const t = Math.min(hStart + 3599, hStart + sec);
+        if (rng() < humanShare) {
+          // 大多数实时细流也走跨城独立访客，确保地球持续有清晰飞线
+          emitHuman(t, h, null, null, rng() < 0.78);
+        } else {
+          emitAuto(t);
+        }
+      }
+      sec += 1 + Math.floor(rng() * trickleStepMax);
+    }
+
+    // 2. 叠加随机大小波动簇（指数随机间隔）：
+    //    有时来十几条，偶尔冲出一波 35–60 条的大爆发，层次丰富不机械
+    const meanGap = 28 + Math.round((1.3 - Math.min(1.3, hf)) * 38);
+    let cursorSec = minSec + Math.floor(-Math.log(Math.max(0.05, rng())) * (meanGap * 0.5));
     while (cursorSec < 3580) {
       const tierRoll = rng();
       let waveDur, waveSize;
-      if (tierRoll < 0.50) {
-        // 小起伏：6..15 条，散在 2..6 秒
-        waveDur = 2 + Math.floor(rng() * 5);
-        waveSize = 6 + Math.floor(rng() * 10);
-      } else if (tierRoll < 0.85) {
-        // 中等热闹：16..32 条，散在 3..8 秒
-        waveDur = 3 + Math.floor(rng() * 6);
-        waveSize = 16 + Math.floor(rng() * 17);
+      if (tierRoll < 0.45) {
+        // 小波起伏：6..12 条
+        waveDur = 2 + Math.floor(rng() * 3);
+        waveSize = 6 + Math.floor(rng() * 7);
+      } else if (tierRoll < 0.80) {
+        // 中等热闹：14..26 条
+        waveDur = 3 + Math.floor(rng() * 4);
+        waveSize = 14 + Math.floor(rng() * 13);
       } else {
-        // 偶发大爆发：38..68 条，集中在 3..7 秒
-        waveDur = 3 + Math.floor(rng() * 5);
-        waveSize = 38 + Math.floor(rng() * 31);
+        // 偶发大爆发：35..60 条
+        waveDur = 3 + Math.floor(rng() * 4);
+        waveSize = 35 + Math.floor(rng() * 26);
       }
 
       const burstSite = rng() < 0.55 ? pickWeighted(rng, SITE_SPECS, s => s.weight) : null;
       const waveTypeRoll = rng();
 
-      if (waveTypeRoll < humanShare * 0.70) {
-        // 真人多城并发（排除上海本地 + 独立访客，真实画出多城弧线）
+      if (waveTypeRoll < humanShare * 0.72) {
         for (let j = 0; j < waveSize; j++) {
           const t = Math.min(hStart + 3599, hStart + cursorSec + Math.floor(rng() * waveDur));
           emitHuman(t, h, burstSite, null, true);
         }
       } else if (waveTypeRoll < humanShare + 0.18) {
-        // 混合流量：真人与机房自然交织
         const hRatio = Math.max(0.18, Math.min(0.85, humanShare));
         for (let j = 0; j < waveSize; j++) {
           const t = Math.min(hStart + 3599, hStart + cursorSec + Math.floor(rng() * waveDur));
@@ -520,7 +526,6 @@ function generateDayEvents(k, seed, emptyDays) {
           else emitAuto(t);
         }
       } else {
-        // 机房爬虫/扫描波动：精选 2–5 个机房源随机突刺
         const hotCount = 2 + Math.floor(rng() * 4);
         const hotPools = [];
         for (let p = 0; p < hotCount; p++) {
@@ -534,8 +539,7 @@ function generateDayEvents(k, seed, emptyDays) {
         }
       }
 
-      // 指数分布随机间隔：范围约 5 秒到 180 秒，避免固定节拍感
-      const expGap = Math.max(5, Math.min(180, Math.round(-Math.log(Math.max(0.02, rng())) * meanGap)));
+      const expGap = Math.max(6, Math.min(160, Math.round(-Math.log(Math.max(0.02, rng())) * meanGap)));
       cursorSec += waveDur + expGap;
     }
   }
